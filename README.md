@@ -1,0 +1,74 @@
+# Freewheel
+
+Setup for a Peloton bike from an Android phone — no Windows or Mac in the middle.
+
+Freewheel talks to the bike's tablet over ADB on your own Wi-Fi, installs the
+community apps you pick, and keeps a way back. Nothing is rooted, and every
+change it makes can be undone from the last screen.
+
+It is an independent tool. It is not made by or endorsed by Peloton.
+
+## What it does
+
+- **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
+  only Peloton tablets. Tapping one connects; a six-digit code appears only when
+  the bike is in Android 11 wireless-debugging mode, and the pairing port is
+  discovered for you.
+- **Installs apps.** Downloads each release to the phone and hands it to the
+  bike, verifying with `pm path` that it actually landed. Catalog: OpenRide,
+  Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store, Lawnchair.
+- **Turns Peloton's app off, safely.** The stock member app holds the sensor
+  stream, so OpenRide and Grupetto read zero while it runs. Freewheel refuses to
+  disable it until something other than Peloton's app answers Home, and can hand
+  Home to another launcher from inside the app.
+- **Pauses updates.** Optionally disables Peloton's updater/OTA packages so a
+  firmware push can't undo the setup.
+- **Restores.** Re-enables everything it disabled and uninstalls everything it
+  installed, from a journal kept on the phone.
+
+## Requirements
+
+- An Android 8.0+ phone.
+- A bike tablet with developer options / wireless debugging reachable. Older
+  bikes without a pairing-code screen need one `adb tcpip 5555` from a computer,
+  once.
+- Phone and bike on the same network, bike awake.
+
+## Install
+
+Download `Freewheel.apk` from the [latest release](../../releases/latest) and
+open it on the phone. Android will ask you to allow installs from that source;
+that warning is expected for a sideloaded build.
+
+If you installed a preview build from before v0.4.4, uninstall it first — those
+were signed with a different key, and Android will not update across keys.
+
+## Build
+
+Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
+
+```sh
+./gradlew :app:assembleRelease
+zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+apksigner sign --ks keystore/freewheel-sideload.jks --ks-key-alias freewheel \
+  --ks-pass pass:freewheel-sideload --key-pass pass:freewheel-sideload \
+  --out Freewheel.apk aligned.apk
+```
+
+The signing key is not in the repository on purpose: with it, anyone could sign
+an APK that Android accepts as an update to an installed Freewheel. See
+`keystore/README.txt`.
+
+## How it works
+
+`kadb` speaks ADB over TCP directly from the app; no external binaries. Discovery
+combines mDNS (`_adb-tls-connect`, `_adb-tls-pairing`) with a bounded sweep for
+port 5555. Everything the app changes is recorded in `SharedPreferences` so
+Restore has a list to reverse.
+
+## Credits
+
+Built on the work of [OpenPelo](https://github.com/doudar/Openpelo),
+[OpenRide](https://github.com/digitalducktape/OpenRide),
+[Grupetto](https://github.com/doudar/grupetto) and the apps it installs. Those
+projects did the reverse engineering; Freewheel is the phone-only delivery route.
