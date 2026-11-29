@@ -101,7 +101,8 @@ fun DoneScreen(vm: FreewheelViewModel) {
 
         val core = ui.bikeInfo?.corePresent.orEmpty()
         val updaters = ui.bikeInfo?.updatersPresent.orEmpty()
-        val homeReady = ui.bikeInfo?.openRideIsHome == true
+        // Any launcher other than Peloton's app is fine here, not just OpenRide.
+        val homeReady = ui.bikeInfo?.hasOtherHome == true
 
         if (core.isNotEmpty()) {
             Panel(
@@ -118,7 +119,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
                     if (homeReady) {
                         "Peloton's app keeps the sensor stream to itself on most bikes, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers."
                     } else {
-                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but Freewheel will not turn it off until OpenRide is what the bike boots into. Otherwise the bike comes up showing nothing. Set it in OpenRide → Profile → Device → Home screen, then reconnect."
+                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but it is also what the bike boots into right now, so Freewheel will not turn it off yet. Set any other launcher as Home first: OpenRide, Lawnchair, Nova, anything but Peloton's app. Then reconnect."
                     },
                     style = MaterialTheme.typography.bodyMedium
                 )

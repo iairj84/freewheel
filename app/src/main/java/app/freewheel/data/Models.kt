@@ -92,9 +92,20 @@ data class BikeInfo(
 ) {
     fun has(packageId: String) = installed.contains(packageId)
 
-    /** True when the bike would boot straight into OpenRide, launcher alias included. */
-    val openRideIsHome: Boolean
-        get() = homeApp.startsWith("dev.digitalducktape.openride.real")
+    val homePackage: String
+        get() = homeApp.substringBefore('/')
+
+    /** True when Peloton's own app is what the bike boots into. */
+    val homeIsPeloton: Boolean
+        get() = PELOTON_CORE.any { it.packageId.equals(homePackage, ignoreCase = true) }
+
+    /**
+     * Any launcher that is not Peloton's app will do — OpenRide, Lawnchair, Nova, the
+     * stock launcher. Only a bike whose Home *is* Peloton's app has nowhere to boot once
+     * that app is disabled.
+     */
+    val hasOtherHome: Boolean
+        get() = homePackage.isNotBlank() && homePackage != "Unknown" && !homeIsPeloton
 
     val updatersPresent: List<UpdaterPackage>
         get() = UPDATERS.filter { installed.contains(it.packageId) }

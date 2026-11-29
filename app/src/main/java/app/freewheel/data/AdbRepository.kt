@@ -113,6 +113,16 @@ class AdbRepository {
         kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
     }
 
+    /** Who answers Home right now — the rider may have changed launchers since connecting. */
+    suspend fun homeActivity(kadb: Kadb): String = withContext(Dispatchers.IO) {
+        kadb.shell(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        ).output.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.contains("/") }
+            ?: "Unknown"
+    }
+
     suspend fun disable(kadb: Kadb, packageId: String): Boolean = withContext(Dispatchers.IO) {
         val response = kadb.shell("pm disable-user --user 0 $packageId")
         response.exitCode == 0 &&

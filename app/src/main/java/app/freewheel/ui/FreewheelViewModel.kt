@@ -460,15 +460,6 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
 
-        // Turning off Peloton's app takes the bike's own screen with it. Refuse until
-        // OpenRide is what the bike boots into, or the bike comes up showing nothing.
-        if (core.isNotEmpty() && ui.bikeInfo?.openRideIsHome != true) {
-            ui = ui.copy(
-                protectionMessage = "OpenRide is not the bike's home screen yet, so Freewheel will not turn Peloton's app off — the bike would boot to an empty screen. Make OpenRide Home first (OpenRide → Profile → Device → Home screen), then come back."
-            )
-            return
-        }
-
         viewModelScope.launch {
             ui = ui.copy(busy = "Protecting", protectionMessage = null)
             val disabledCore = mutableListOf<String>()
@@ -480,6 +471,23 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 ui = ui.copy(busy = null, protectionMessage = humanError(error))
+                return@launch
+            }
+
+            // Ask the bike who answers Home now, rather than trusting the cached value
+            // from connect time: riders usually set their launcher between the two.
+            runCatching { adb.homeActivity(client) }.getOrNull()?.let { liveHome ->
+                ui = ui.copy(bikeInfo = ui.bikeInfo?.copy(homeApp = liveHome))
+            }
+
+            // Turning off Peloton's app only strands the bike when that app is Home. Any
+            // other launcher — OpenRide, Lawnchair, Nova, the stock one — is enough.
+            if (core.isNotEmpty() && ui.bikeInfo?.hasOtherHome != true) {
+                val home = ui.bikeInfo?.homeApp ?: "unknown"
+                ui = ui.copy(
+                    busy = null,
+                    protectionMessage = "This bike still boots into Peloton's app ($home), so turning it off would leave an empty screen. Set any other launcher as Home first — OpenRide, Lawnchair, Nova, anything but Peloton's app — then tap again."
+                )
                 return@launch
             }
 
