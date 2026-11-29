@@ -83,6 +83,17 @@ val APPS = listOf(
         pinnedUrl = "https://f-droid.org/repo/com.duckduckgo.mobile.android_53030000.apk",
         pinnedVersion = "5.303.0",
         hint = "Android 9+"
+    ),
+    CatalogApp(
+        id = "fdroid",
+        name = "F-Droid",
+        role = "A store without Google",
+        description = "The open-source app store: browse, install and update FOSS apps on the bike with no Google account, no Play Services and no sideloading from this phone.",
+        packageId = "org.fdroid.fdroid",
+        minSdk = 24,
+        pinnedUrl = "https://f-droid.org/F-Droid.apk",
+        pinnedVersion = "2.0.3",
+        hint = "Android 7+"
     )
 )
 
