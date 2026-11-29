@@ -142,7 +142,18 @@ fun AppsScreen(vm: FreewheelViewModel) {
             Pill("Wi-Fi", Moss)
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = { vm.go(Screen.DONE) }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "SKIP INSTALLING — GO TO CUSTOMIZE",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = Ink,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
         Panel {
             SectionLabel("What Freewheel will do")
             Spacer(Modifier.height(5.dp))

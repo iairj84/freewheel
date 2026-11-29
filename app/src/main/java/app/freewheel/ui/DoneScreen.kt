@@ -39,7 +39,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
         step = Screen.DONE,
         title = "You're",
         accent = "free.",
-        subtitle = "The hard part is over. OpenRide and Grupetto are on the bike; the rest is yours to tune.",
+        subtitle = "Whatever you installed is on the bike. These switches are yours to set, with or without apps.",
         connected = ui.connected,
         status = statusText(ui),
         onBack = vm::back,
@@ -54,7 +54,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
             val installed = ui.catalog.filter { it.app.id in ui.selected }
             if (installed.isEmpty()) {
                 Text(
-                    "Nothing from this session's selection is listed. You can add apps from the previous screen.",
+                    "No apps from this session. You can add them any time from the Apps screen — the switches below work either way.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             } else {

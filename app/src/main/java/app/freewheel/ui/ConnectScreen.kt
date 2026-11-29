@@ -120,7 +120,21 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
         style = MaterialTheme.typography.bodyLarge
     )
 
-    Spacer(Modifier.height(22.dp))
+    Spacer(Modifier.height(14.dp))
+    OutlinedButton(
+        onClick = { vm.go(Screen.DONE) },
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(2.dp),
+        border = BorderStroke(1.dp, LineDark),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
+    ) {
+        Text(
+            "SKIP AHEAD — JUST TURN THINGS OFF",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        )
+    }
+
+    Spacer(Modifier.height(18.dp))
     TextButton(onClick = vm::forgetBike) {
         Text(
             "FORGET THIS BIKE",

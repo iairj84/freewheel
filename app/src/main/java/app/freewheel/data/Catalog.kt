@@ -59,6 +59,30 @@ val APPS = listOf(
         pinnedUrl = "https://github.com/LawnchairLauncher/lawnchair/releases/download/v15.0.0-beta2/Lawnchair.15.0.0.Beta.2.apk",
         pinnedVersion = "15.0 beta 2",
         hint = "Optional"
+    ),
+    CatalogApp(
+        id = "simpmusic",
+        name = "SimpMusic",
+        role = "Music that keeps playing",
+        description = "An open-source YouTube Music client: search, playlists, offline downloads, lyrics and a sleep timer. No account needed to press play.",
+        packageId = "com.maxrave.simpmusic",
+        minSdk = 26,
+        hint = "Android 8+",
+        repo = "maxrave-dev/SimpMusic",
+        assetPattern = "^SimpMusic-foss-universal-release\\.apk$",
+        pinnedVersion = "v2.7.0",
+        fallbackUrl = "https://github.com/maxrave-dev/SimpMusic/releases/download/v2.7.0/SimpMusic-foss-universal-release.apk"
+    ),
+    CatalogApp(
+        id = "duckduckgo",
+        name = "DuckDuckGo",
+        role = "A browser with nothing to prove",
+        description = "Private search, tabs and bookmarks with tracker blocking. This is the F-Droid build, so it needs no Google services on the bike.",
+        packageId = "com.duckduckgo.mobile.android",
+        minSdk = 28,
+        pinnedUrl = "https://f-droid.org/repo/com.duckduckgo.mobile.android_53030000.apk",
+        pinnedVersion = "5.303.0",
+        hint = "Android 9+"
     )
 )
 
