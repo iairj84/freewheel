@@ -28,7 +28,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -43,6 +48,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private var mdns: KadbMdnsAndroid? = null
     private var mdnsJob: Job? = null
     private var scanJob: Job? = null
+    private val probeMutex = Mutex()
+    private val probed = mutableSetOf<String>()
 
     var ui by mutableStateOf(UiState())
         private set
@@ -127,6 +134,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     fun scan() {
         if (ui.scanning) return
         stopDiscovery()
+        probed.clear()
         ui = ui.copy(
             scanning = true,
             endpoints = emptyList(),
@@ -151,6 +159,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     val discoveredPairing = ui.pairingPort
                         .ifBlank { pairing.firstOrNull()?.port?.toString().orEmpty() }
                     ui = ui.copy(endpoints = all, pairingPort = discoveredPairing)
+                    viewModelScope.launch { probeNew() }
                 }
             }
         }
@@ -161,11 +170,20 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             ui = ui.copy(
                 endpoints = (ui.endpoints + guessed).distinctBy { it.host to it.port }
             )
-            delay(800)
+            // Ask every address who it is before the list is shown.
+            probeNew()
             ui = ui.copy(scanning = false)
-            if (ui.endpoints.isEmpty()) {
-                ui = ui.copy(
+            val bikes = ui.endpoints.count { it.peloton == true }
+            val others = ui.endpoints.count { it.peloton == false }
+            when {
+                ui.endpoints.isEmpty() -> ui = ui.copy(
                     notice = "No bikes answered. Check the same Wi-Fi, or enter the IP from the bike by hand."
+                )
+                bikes == 0 && others > 0 -> ui = ui.copy(
+                    notice = "Only other Android devices answered — no Peloton among them. Wake the bike and check it is on this Wi-Fi."
+                )
+                bikes == 0 -> ui = ui.copy(
+                    notice = "Something answered but would not say what it is. Approve this phone on the bike's screen, then scan again."
                 )
             }
             delay(8_000)
@@ -582,6 +600,43 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             val response = client.shell("echo freewheel-alive")
             response.exitCode == 0 && response.output.contains("freewheel-alive")
         }.getOrDefault(false)
+    }
+
+    /**
+     * Identifies each newly found address in parallel, so a phone or TV with debugging on
+     * can be dropped instead of offered as a bike.
+     */
+    private suspend fun probeNew() = probeMutex.withLock {
+        val targets = ui.endpoints
+            .filter { it.kind == EndpointKind.CONNECT }
+            .filter { "${it.host}:${it.port}" !in probed }
+        if (targets.isEmpty()) return@withLock
+        targets.forEach { probed.add("${it.host}:${it.port}") }
+
+        val gate = Semaphore(4)
+        coroutineScope {
+            targets.forEach { endpoint ->
+                launch(Dispatchers.IO) {
+                    gate.withPermit {
+                        val probe = adb.probe(endpoint.host, endpoint.port)
+                        withContext(Dispatchers.Main) {
+                            ui = ui.copy(
+                                endpoints = ui.endpoints.map { existing ->
+                                    if (existing.host == endpoint.host && existing.port == endpoint.port) {
+                                        existing.copy(
+                                            model = probe?.model?.takeIf { it.isNotBlank() },
+                                            peloton = probe?.looksPeloton
+                                        )
+                                    } else {
+                                        existing
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun log(message: String, appId: String?, level: EventLevel = EventLevel.INFO) {

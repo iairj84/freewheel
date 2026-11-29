@@ -170,7 +170,7 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "Freewheel listens for Android debugging and checks every address on this Wi-Fi. Tap what it finds — the address and port look after themselves.",
+            "Freewheel checks every address on this Wi-Fi and asks each one what it is, so only Peloton tablets end up in the list. Tap the bike it finds — the address and port look after themselves.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
@@ -191,14 +191,44 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
     }
 
-    if (ui.endpoints.isNotEmpty()) {
+    val bikes = ui.endpoints.filter { it.peloton == true }
+    val unconfirmed = ui.endpoints.filter { it.peloton == null }
+    val hidden = ui.endpoints.count { it.peloton == false }
+    // A bike that has not approved this phone cannot identify itself, so those stay
+    // visible until at least one confirmed bike is on screen.
+    val showUnconfirmed = bikes.isEmpty()
+
+    if (bikes.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
-        SectionLabel("Found on this network")
+        SectionLabel("Bikes on this Wi-Fi")
         Spacer(Modifier.height(6.dp))
-        ui.endpoints.forEach { endpoint ->
+        bikes.forEach { endpoint ->
             EndpointRow(endpoint, onClick = { vm.connectEndpoint(endpoint) })
             Spacer(Modifier.height(6.dp))
         }
+    }
+
+    if (showUnconfirmed && unconfirmed.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        SectionLabel("Found on this network")
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "These answer Android debugging but have not approved this phone, so they cannot say what they are yet.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(6.dp))
+        unconfirmed.forEach { endpoint ->
+            EndpointRow(endpoint, onClick = { vm.connectEndpoint(endpoint) })
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+
+    if (hidden > 0) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "$hidden other ${if (hidden == 1) "device" else "devices"} on this Wi-Fi answered but ${if (hidden == 1) "is" else "are"} not a Peloton, so ${if (hidden == 1) "it is" else "they are"} hidden.",
+            style = MaterialTheme.typography.bodySmall.copy(color = Muted)
+        )
     }
 
     if (ui.needsCode) {
@@ -326,6 +356,17 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
 @Composable
 private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
     val pairing = endpoint.kind == EndpointKind.PAIRING
+    val title = when {
+        pairing -> "Waiting for a code"
+        endpoint.peloton == true -> endpoint.model?.takeIf { it.isNotBlank() } ?: "Peloton bike"
+        endpoint.peloton == false -> endpoint.model?.takeIf { it.isNotBlank() } ?: "Another Android device"
+        else -> "Android device"
+    }
+    val badge = when {
+        pairing -> "Pair" to Orange
+        endpoint.peloton == true -> "Peloton" to Moss
+        else -> "ADB" to Muted
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -343,7 +384,7 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (pairing) "Waiting for a code" else "Debug connection",
+                title,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Medium,
                     color = Ink
@@ -360,7 +401,7 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
                 )
             )
         }
-        Pill(if (pairing) "Pair" else "ADB", if (pairing) Orange else Moss)
+        Pill(badge.first, badge.second)
         Spacer(Modifier.width(8.dp))
         Text(
             if (pairing) "PAIR →" else "CONNECT →",

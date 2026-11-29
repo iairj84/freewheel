@@ -57,8 +57,22 @@ data class Endpoint(
     val name: String,
     val host: String,
     val port: Int,
-    val kind: EndpointKind
+    val kind: EndpointKind,
+    val model: String? = null,
+    // null = answered nothing yet (usually "not approved on the device")
+    val peloton: Boolean? = null
 )
+
+data class DeviceProbe(
+    val model: String,
+    val manufacturer: String,
+    val fingerprint: String
+) {
+    val looksPeloton: Boolean
+        get() = listOf(model, manufacturer, fingerprint).any { value ->
+            value.contains("peloton", ignoreCase = true) || value.contains("pltn", ignoreCase = true)
+        }
+}
 
 data class UpdaterPackage(
     val packageId: String,

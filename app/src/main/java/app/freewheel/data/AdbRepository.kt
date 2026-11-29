@@ -31,6 +31,33 @@ class AdbRepository {
         }
     }
 
+    /**
+     * Asks whatever is behind an adb port who it is. Null means it answered nothing —
+     * usually because this phone has not been approved on that device yet, which is not
+     * the same answer as "not a Peloton".
+     */
+    suspend fun probe(host: String, port: Int): DeviceProbe? = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = Kadb.create(
+                host = host,
+                port = port,
+                connectTimeout = 3_000,
+                socketTimeout = 5_000
+            )
+            try {
+                fun prop(name: String): String = client.shell("getprop $name").output.trim()
+                val probe = DeviceProbe(
+                    model = prop("ro.product.model"),
+                    manufacturer = "${prop("ro.product.manufacturer")} ${prop("ro.product.brand")}".trim(),
+                    fingerprint = prop("ro.build.fingerprint")
+                )
+                if (probe.model.isBlank() && probe.fingerprint.isBlank()) null else probe
+            } finally {
+                runCatching { client.close() }
+            }
+        }.getOrNull()
+    }
+
     suspend fun inspect(kadb: Kadb, serial: String): BikeInfo = withContext(Dispatchers.IO) {
         fun prop(name: String): String = kadb.shell("getprop $name").output.trim()
 
