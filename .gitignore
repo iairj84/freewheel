@@ -11,3 +11,7 @@ local.properties
 *.log
 .kotlin/
 
+
+# Signing key stays on disk only: a public repo must not carry it.
+keystore/*.jks
+*.keystore

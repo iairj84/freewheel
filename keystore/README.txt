@@ -6,9 +6,12 @@ Alias:     freewheel
 Password:  freewheel-sideload (store and key)
 
 This is a self-signed identity used only to sign sideloadable Freewheel builds.
-It is committed on purpose: Android refuses to update an installed app whose
-signature changed, so losing this file means every user has to uninstall and
-reinstall. That happened once already with the 0.x preview builds.
+It is deliberately NOT committed: with this file, anyone could sign an APK that
+Android accepts as an update to an installed Freewheel. It lives on the build
+machine only, so back it up somewhere private (password manager, encrypted
+volume). Android refuses to update an app whose signature changed, so losing it
+means every user has to uninstall and reinstall — that happened once already
+with the 0.x preview builds.
 
 It is not a distribution key. If Freewheel ever ships through a store or a
 self-update channel, generate a separate release key, keep it out of the
