@@ -105,7 +105,13 @@ data class BikeInfo(
      * that app is disabled.
      */
     val hasOtherHome: Boolean
-        get() = homePackage.isNotBlank() && homePackage != "Unknown" && !homeIsPeloton
+        get() = homePackage.isNotBlank() &&
+            homePackage != "Unknown" &&
+            // The system chooser is not a launcher: with nothing set, disabling the only
+            // installed home app leaves the bike showing a picker with no options.
+            homePackage != "android" &&
+            !homePackage.contains("resolver", ignoreCase = true) &&
+            !homeIsPeloton
 
     val updatersPresent: List<UpdaterPackage>
         get() = UPDATERS.filter { installed.contains(it.packageId) }
