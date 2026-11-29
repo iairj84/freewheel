@@ -14,6 +14,7 @@ import app.freewheel.data.CatalogRepository
 import app.freewheel.data.Endpoint
 import app.freewheel.data.EndpointKind
 import app.freewheel.data.EventLevel
+import app.freewheel.data.HomeChoice
 import app.freewheel.data.InstallEvent
 import app.freewheel.data.InstallUi
 import app.freewheel.data.NetworkScanner
@@ -452,6 +453,52 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(coreChoice = next)
     }
 
+    /** Lists the launchers Android already recognises, so Home can be handed over from here. */
+    fun loadHomeChoices() {
+        viewModelScope.launch {
+            ui = ui.copy(homeLoading = true, homeMessage = null)
+            try {
+                val client = ensureClient()
+                val choices = adb.homeCandidates(client)
+                ui = ui.copy(
+                    homeLoading = false,
+                    homeChoices = choices,
+                    homeMessage = if (choices.isEmpty()) {
+                        "Android lists no other launcher on this bike. OpenRide keeps its launcher hidden until you switch it on inside the app (Profile → Device → Home screen)."
+                    } else {
+                        null
+                    }
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(homeLoading = false, homeMessage = humanError(error))
+            }
+        }
+    }
+
+    fun setHome(choice: HomeChoice) {
+        viewModelScope.launch {
+            ui = ui.copy(homeLoading = true, homeMessage = null)
+            try {
+                val client = ensureClient()
+                val switched = adb.setHome(client, choice.component)
+                val live = runCatching { adb.homeActivity(client) }.getOrNull()
+                ui = ui.copy(
+                    homeLoading = false,
+                    homeMessage = if (switched) {
+                        "${choice.label} is the bike's Home now. Peloton's app can be turned off."
+                    } else {
+                        "Android would not hand Home over. Do it by hand: Settings → Apps → Default apps → Home app."
+                    },
+                    bikeInfo = if (live != null) ui.bikeInfo?.copy(homeApp = live) else ui.bikeInfo
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(homeLoading = false, homeMessage = humanError(error))
+            }
+        }
+    }
+
     fun protect() {
         val updaters = ui.protectChoice
         val core = ui.coreChoice
@@ -486,7 +533,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 val home = ui.bikeInfo?.homeApp ?: "unknown"
                 ui = ui.copy(
                     busy = null,
-                    protectionMessage = "This bike still boots into Peloton's app ($home), so turning it off would leave an empty screen. Set any other launcher as Home first — OpenRide, Lawnchair, Nova, anything but Peloton's app — then tap again."
+                    protectionMessage = "This bike still boots into Peloton's app ($home), so turning it off would leave an empty screen. Hand Home to another launcher first — the buttons under “For live numbers” can do it — then tap again."
                 )
                 return@launch
             }

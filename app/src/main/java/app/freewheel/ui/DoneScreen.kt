@@ -1,6 +1,7 @@
 package app.freewheel.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,10 +120,65 @@ fun DoneScreen(vm: FreewheelViewModel) {
                     if (homeReady) {
                         "Peloton's app keeps the sensor stream to itself on most bikes, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers."
                     } else {
-                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but it is also what the bike boots into right now, so Freewheel will not turn it off yet. Set any other launcher as Home first: OpenRide, Lawnchair, Nova, anything but Peloton's app. Then reconnect."
+                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but it is also what the bike boots into right now, so Freewheel will not turn it off yet. Hand Home to another launcher below, and this unlocks."
                     },
                     style = MaterialTheme.typography.bodyMedium
                 )
+
+                if (!homeReady) {
+                    Spacer(Modifier.height(10.dp))
+                    SectionLabel("Hand Home over", Moss)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Freewheel can switch Home to any launcher Android already lists. OpenRide keeps its launcher hidden until you turn it on inside the app.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    ui.homeChoices.forEach { choice ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !ui.homeLoading) { vm.setHome(choice) }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                choice.label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge.copy(color = Ink)
+                            )
+                            Text(
+                                "SET AS HOME →",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = Ink,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    PrimaryButton(
+                        text = if (ui.homeChoices.isEmpty()) "Look for launchers" else "Refresh list",
+                        onClick = vm::loadHomeChoices,
+                        enabled = !ui.homeLoading,
+                        busy = ui.homeLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (ui.homeMessage != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            ui.homeMessage,
+                            style = MaterialTheme.typography.bodySmall.copy(color = InkSoft)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "By hand: Android Settings → Apps → Default apps → Home app, or OpenRide → Profile → Device → Home screen.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Muted)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+
                 Spacer(Modifier.height(8.dp))
                 core.forEach { app ->
                     CheckRow(

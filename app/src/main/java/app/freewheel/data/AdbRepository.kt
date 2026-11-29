@@ -113,6 +113,44 @@ class AdbRepository {
         kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
     }
 
+    /**
+     * Launchers the bike already knows about. A launcher whose activity is disabled (OpenRide
+     * ships that way) is not listed by Android, which is why the app's own switch matters.
+     */
+    suspend fun homeCandidates(kadb: Kadb): List<HomeChoice> = withContext(Dispatchers.IO) {
+        val response = kadb.shell(
+            "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        )
+        response.output.lineSequence()
+            .map { it.trim() }
+            .filter { it.contains("/") && !it.startsWith("No ") }
+            .distinct()
+            .map { component ->
+                val packageId = component.substringBefore('/')
+                HomeChoice(component, packageId, launcherLabel(packageId))
+            }
+            .filter { choice -> PELOTON_CORE.none { it.packageId == choice.packageId } }
+            .toList()
+    }
+
+    suspend fun setHome(kadb: Kadb, component: String): Boolean = withContext(Dispatchers.IO) {
+        val response = kadb.shell("cmd package set-home-activity $component")
+        val rejected = response.exitCode != 0 ||
+            response.output.contains("Error", true) ||
+            response.output.contains("Exception", true)
+        if (rejected) return@withContext false
+        homeActivity(kadb).substringBefore('/') == component.substringBefore('/')
+    }
+
+    private fun launcherLabel(packageId: String): String = when (packageId) {
+        "dev.digitalducktape.openride.real" -> "OpenRide"
+        "app.lawnchair" -> "Lawnchair"
+        "com.teslacoilsw.launcher" -> "Nova launcher"
+        "app.lawnchair.lawnicons" -> "Lawnicons"
+        "com.android.launcher3" -> "Stock launcher"
+        else -> packageId
+    }
+
     /** Who answers Home right now — the rider may have changed launchers since connecting. */
     suspend fun homeActivity(kadb: Kadb): String = withContext(Dispatchers.IO) {
         kadb.shell(
