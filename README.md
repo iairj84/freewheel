@@ -10,6 +10,13 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 
 ## What it does
 
+- **Opens the door on older bikes.** The original Bike and Bike+ have no
+  pairing-code screen. Plug a USB-C to micro-B *data* cable from the phone into
+  the bike and Freewheel switches Wi-Fi debugging on by itself, signing with the
+  same key it later uses over Wi-Fi, so the bike approves this phone once. Android
+  forgets that setting when the bike reboots — repeat the cable step then. A
+  computer running `adb tcpip 5555` is the fallback, and the app shows those
+  commands on the same screen.
 - **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
   only Peloton tablets. Tapping one connects; a six-digit code appears only when
   the bike is in Android 11 wireless-debugging mode, and the pairing port is
@@ -29,9 +36,9 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 ## Requirements
 
 - An Android 8.0+ phone.
-- A bike tablet with developer options / wireless debugging reachable. Older
-  bikes without a pairing-code screen need one `adb tcpip 5555` from a computer,
-  once.
+- A bike tablet with developer options reachable. For an older bike, a USB-C to
+  micro-B data cable (a charge-only cable will not work). A computer with platform
+  tools is an acceptable substitute for the cable step.
 - Phone and bike on the same network, bike awake.
 
 ## Install
@@ -76,6 +83,13 @@ an APK that Android accepts as an update to an installed Freewheel. See
 combines mDNS (`_adb-tls-connect`, `_adb-tls-pairing`) with a bounded sweep for
 port 5555. Everything the app changes is recorded in `SharedPreferences` so
 Restore has a list to reverse.
+
+For the cable step, kadb's USB transport is internal, so `data/usb/` carries a
+small standalone client: the 24-byte ADB header, CNXN, AUTH (RSA PKCS#1 v1.5 over
+the bike's token, signed with kadb's own key from `KadbCert`), and a single
+`OPEN tcpip:5555`. It opens nothing else over the cable — no shell, no push, no
+install — and treats the link dropping after `OKAY` as success, because adbd
+restarts when it switches to TCP mode.
 
 ## Credits
 

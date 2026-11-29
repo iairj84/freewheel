@@ -207,18 +207,22 @@ fun PrepareScreen(vm: FreewheelViewModel) {
             }
         } else {
             Panel(borderColor = Amber.copy(alpha = 0.55f), background = Color(0xFFFBF1DF)) {
-                SectionLabel("One-time computer step", Amber)
+                SectionLabel("One-time cable step", Amber)
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "${bike.shortLabel} has no pairing-code screen. A computer with adb has to switch Wi-Fi debugging on once:",
+                    "${bike.shortLabel} has no pairing-code screen, so Wi-Fi debugging has to be switched on through its USB port once. Plug a USB-C to micro-B data cable from this phone into the bike and Freewheel does it from here — no computer.",
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Spacer(Modifier.height(8.dp))
-                CodeBlock("adb tcpip 5555")
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = "Open the cable step",
+                    onClick = vm::openUsbBootstrap,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "After that, unplug the bike and Freewheel can connect over Wi-Fi like any other bike. If you have already done this, continue.",
-                    style = MaterialTheme.typography.bodyMedium
+                    "Already done this? Then continue — nothing to repeat until the bike reboots. The same screen has the two computer commands if you have no cable that carries data.",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }

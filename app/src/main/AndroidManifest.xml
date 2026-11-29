@@ -12,6 +12,11 @@
         android:name="android.hardware.wifi"
         android:required="true" />
 
+    <!-- Optional: only for the one-time cable step on bikes with no pairing screen. -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
     <application
         android:name=".FreewheelApp"
         android:allowBackup="true"

@@ -191,6 +191,22 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
     }
 
+    Spacer(Modifier.height(12.dp))
+    Panel(borderColor = Amber.copy(alpha = 0.55f), background = Color(0xFFFBF1DF)) {
+        SectionLabel("Nothing to pair with?", Amber)
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "Bike and Bike+ have no pairing-code screen, so they never appear here until Wi-Fi debugging is switched on through the USB port once. A USB-C to micro-B data cable and this phone do it — no computer.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        SecondaryButton(
+            text = "Use the cable",
+            onClick = vm::openUsbBootstrap,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
     val bikes = ui.endpoints.filter { it.peloton == true }
     val unconfirmed = ui.endpoints.filter { it.peloton == null }
     val hidden = ui.endpoints.count { it.peloton == false }
@@ -297,6 +313,19 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (ui.tcpipBefore) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Set this bike up over the cable before? Android forgets Wi-Fi mode when the bike reboots, so if it will not answer, repeat the cable step.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(
+                    text = "Repeat the cable step",
+                    onClick = vm::openUsbBootstrap,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 

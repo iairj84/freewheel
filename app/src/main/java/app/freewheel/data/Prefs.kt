@@ -62,4 +62,14 @@ class Prefs(context: Context) {
     }
 
     fun hasJournal(): Boolean = installed().isNotEmpty() || disabled().isNotEmpty()
+
+    /**
+     * When the bike was last switched into Wi-Fi mode over the cable. `adb tcpip` does
+     * not survive a reboot, so this only says "this bike has needed the cable before".
+     */
+    var tcpipAt: Long
+        get() = prefs.getLong("tcpipAt", 0L)
+        set(value) {
+            prefs.edit().putLong("tcpipAt", value).apply()
+        }
 }

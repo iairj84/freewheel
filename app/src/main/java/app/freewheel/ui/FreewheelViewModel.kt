@@ -1,8 +1,16 @@
 package app.freewheel.ui
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageInfo
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,8 +33,12 @@ import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
 import app.freewheel.data.UpdateChecker
+import app.freewheel.data.UsbStage
+import app.freewheel.data.UsbUi
 import app.freewheel.data.appById
 import app.freewheel.data.isNewerVersion
+import app.freewheel.data.usb.UsbAdbBootstrap
+import app.freewheel.data.usb.UsbBootstrapException
 import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.mdns.KadbMdnsAndroid
 import kotlinx.coroutines.CancellationException
@@ -49,6 +61,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private val adb = AdbRepository()
     private val catalog = CatalogRepository()
     private val updates = UpdateChecker()
+    private val usb = UsbAdbBootstrap(application)
+    private var usbReceiver: BroadcastReceiver? = null
 
     private var kadb: Kadb? = null
     private var mdns: KadbMdnsAndroid? = null
@@ -65,7 +79,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(
             savedBike = saved,
             host = saved?.host.orEmpty(),
-            port = (saved?.port ?: 5555).toString()
+            port = (saved?.port ?: 5555).toString(),
+            tcpipBefore = prefs.tcpipAt > 0L
         )
         checkForUpdate()
     }
@@ -188,6 +203,168 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private fun archiveInfo(file: File): PackageInfo? = runCatching {
         getApplication<Application>().packageManager.getPackageArchiveInfo(file.absolutePath, 0)
     }.getOrNull()
+
+    // --- The one-time cable step ------------------------------------------------
+
+    fun openUsbBootstrap() {
+        ui = ui.copy(usb = ui.usb.copy(open = true, error = null))
+    }
+
+    fun closeUsbBootstrap() {
+        stopUsbReceiver()
+        ui = ui.copy(usb = UsbUi())
+    }
+
+    fun toggleUsbPcSteps() {
+        ui = ui.copy(usb = ui.usb.copy(showPcSteps = !ui.usb.showPcSteps))
+    }
+
+    /**
+     * Older bikes have no pairing-code screen, so Wi-Fi debugging can only be switched
+     * on from a host. This phone is that host when the cable is plugged in.
+     */
+    fun startUsbBootstrap() {
+        if (ui.usb.running) return
+
+        if (!usb.hasHostSupport()) {
+            ui = ui.copy(
+                usb = ui.usb.copy(
+                    open = true,
+                    stage = UsbStage.FAILED,
+                    error = "This phone cannot act as a USB host, so this one step has to be done from a computer instead. The commands are under “No cable?” below."
+                )
+            )
+            return
+        }
+
+        val manager = getApplication<Application>()
+            .getSystemService(Context.USB_SERVICE) as? UsbManager
+        if (manager == null) {
+            ui = ui.copy(
+                usb = ui.usb.copy(
+                    open = true,
+                    stage = UsbStage.FAILED,
+                    error = "Android did not offer USB access on this phone."
+                )
+            )
+            return
+        }
+
+        val device = usb.findDevice(manager)
+        if (device == null) {
+            ui = ui.copy(
+                usb = ui.usb.copy(
+                    open = true,
+                    stage = UsbStage.FAILED,
+                    error = "Freewheel cannot see the bike on the cable. Check that USB debugging is on, the bike's screen is awake, and the cable carries data — a charge-only cable looks exactly the same."
+                )
+            )
+            return
+        }
+
+        if (manager.hasPermission(device)) {
+            runUsbBootstrap(manager, device)
+        } else {
+            requestUsbPermission(manager, device)
+        }
+    }
+
+    private fun requestUsbPermission(manager: UsbManager, device: UsbDevice) {
+        val app = getApplication<Application>()
+        stopUsbReceiver()
+        ui = ui.copy(
+            usb = ui.usb.copy(
+                open = true,
+                stage = UsbStage.CONNECTING,
+                error = null,
+                message = "Android will ask whether Freewheel may use the cable."
+            )
+        )
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != ACTION_USB_PERMISSION) return
+                stopUsbReceiver()
+                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                    runUsbBootstrap(manager, device)
+                } else {
+                    ui = ui.copy(
+                        usb = ui.usb.copy(
+                            running = false,
+                            stage = UsbStage.FAILED,
+                            error = "Android did not allow Freewheel to use the cable. Tap Enable Wi-Fi mode again and choose Allow."
+                        )
+                    )
+                }
+            }
+        }
+        usbReceiver = receiver
+        ContextCompat.registerReceiver(
+            app,
+            receiver,
+            IntentFilter(ACTION_USB_PERMISSION),
+            ContextCompat.RECEIVER_EXPORTED
+        )
+
+        // Android 12+ adds the grant to the intent, which a mutable PendingIntent allows.
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val pending = PendingIntent.getBroadcast(
+            app,
+            0,
+            Intent(ACTION_USB_PERMISSION).setPackage(app.packageName),
+            flags or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        manager.requestPermission(device, pending)
+    }
+
+    private fun runUsbBootstrap(manager: UsbManager, device: UsbDevice) {
+        ui = ui.copy(
+            usb = ui.usb.copy(
+                open = true,
+                running = true,
+                stage = UsbStage.CONNECTING,
+                message = null,
+                error = null
+            )
+        )
+
+        viewModelScope.launch {
+            try {
+                usb.enableWifiMode(manager, device) { stage ->
+                    ui = ui.copy(usb = ui.usb.copy(stage = stage))
+                }
+                prefs.tcpipAt = System.currentTimeMillis()
+                ui = ui.copy(
+                    usb = ui.usb.copy(
+                        running = false,
+                        stage = UsbStage.DONE,
+                        message = "Wi-Fi mode is on. Unplug the cable — the bike is restarting its debugging bridge, and Freewheel is looking for it on this Wi-Fi."
+                    ),
+                    tcpipBefore = true
+                )
+                delay(8_000)
+                ui = ui.copy(usb = UsbUi())
+                go(Screen.CONNECT)
+                scan()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val message = if (error is UsbBootstrapException) {
+                    error.message ?: "The cable step failed."
+                } else {
+                    humanError(error)
+                }
+                ui = ui.copy(
+                    usb = ui.usb.copy(running = false, stage = UsbStage.FAILED, error = message)
+                )
+            }
+        }
+    }
+
+    private fun stopUsbReceiver() {
+        val receiver = usbReceiver ?: return
+        usbReceiver = null
+        runCatching { getApplication<Application>().unregisterReceiver(receiver) }
+    }
 
     fun updateHost(value: String) {
         ui = ui.copy(host = value, error = null)
@@ -853,8 +1030,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
     override fun onCleared() {
         stopDiscovery()
+        stopUsbReceiver()
         runCatching { kadb?.close() }
         kadb = null
         super.onCleared()
     }
 }
+
+private const val ACTION_USB_PERMISSION = "app.freewheel.USB_PERMISSION"

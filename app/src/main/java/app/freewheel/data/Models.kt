@@ -193,6 +193,19 @@ data class UpdateUi(
     val ready: Boolean get() = readyPath != null
 }
 
+enum class UsbStage { IDLE, CONNECTING, WAITING_FOR_APPROVAL, ENABLING_TCP, DONE, FAILED }
+
+data class UsbUi(
+    val open: Boolean = false,
+    val stage: UsbStage = UsbStage.IDLE,
+    val running: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+    val showPcSteps: Boolean = false
+) {
+    val finished: Boolean get() = stage == UsbStage.DONE
+}
+
 data class UiState(
     val screen: Screen = Screen.WELCOME,
     val bike: BikeChoice = BikeChoice.NEWER,
@@ -225,7 +238,11 @@ data class UiState(
     val restored: Boolean = false,
     val restoreMessage: String? = null,
     val launchMessage: String? = null,
-    val update: UpdateUi = UpdateUi()
+    val update: UpdateUi = UpdateUi(),
+    val usb: UsbUi = UsbUi(),
+    // True once this phone has switched a bike into Wi-Fi mode over the cable, which
+    // is what makes the "it may have restarted" hint worth showing.
+    val tcpipBefore: Boolean = false
 ) {
     val connected: Boolean get() = bikeInfo != null
 }
