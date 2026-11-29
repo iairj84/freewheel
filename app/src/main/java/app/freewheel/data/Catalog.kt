@@ -92,7 +92,10 @@ val APPS = listOf(
         packageId = "org.fdroid.fdroid",
         minSdk = 24,
         pinnedUrl = "https://f-droid.org/F-Droid.apk",
+        // That URL always serves the newest build, so read the version from F-Droid's
+        // metadata; the constant is only for when the lookup fails.
         pinnedVersion = "2.0.3",
+        versionApi = "https://f-droid.org/api/v1/packages/org.fdroid.fdroid",
         hint = "Android 7+"
     )
 )

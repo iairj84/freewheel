@@ -98,6 +98,9 @@ data class CatalogApp(
     val assetPattern: String? = null,
     val pinnedUrl: String? = null,
     val pinnedVersion: String? = null,
+    // For a pinned URL that always serves the newest build, the version to display
+    // is read from this metadata endpoint instead of pinnedVersion.
+    val versionApi: String? = null,
     val fallbackUrl: String? = null,
     val fallbackVersion: String? = null
 )
