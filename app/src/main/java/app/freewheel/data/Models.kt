@@ -78,6 +78,10 @@ data class BikeInfo(
 ) {
     fun has(packageId: String) = installed.contains(packageId)
 
+    /** True when the bike would boot straight into OpenRide, launcher alias included. */
+    val openRideIsHome: Boolean
+        get() = homeApp.startsWith("dev.digitalducktape.openride.real")
+
     val updatersPresent: List<UpdaterPackage>
         get() = UPDATERS.filter { installed.contains(it.packageId) }
 

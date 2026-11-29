@@ -77,6 +77,11 @@ class AdbRepository {
         kadb.install(apk, "-r", "-g")
     }
 
+    /** Kadb's install() only throws; it never says whether the package is really there. */
+    suspend fun isInstalled(kadb: Kadb, packageId: String): Boolean = withContext(Dispatchers.IO) {
+        kadb.shell("pm path $packageId").output.contains("package:")
+    }
+
     suspend fun grantOverlay(kadb: Kadb) = withContext(Dispatchers.IO) {
         kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
     }

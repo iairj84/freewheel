@@ -101,20 +101,25 @@ fun DoneScreen(vm: FreewheelViewModel) {
 
         val core = ui.bikeInfo?.corePresent.orEmpty()
         val updaters = ui.bikeInfo?.updatersPresent.orEmpty()
+        val homeReady = ui.bikeInfo?.openRideIsHome == true
 
         if (core.isNotEmpty()) {
             Panel(
-                borderColor = Orange.copy(alpha = 0.45f),
-                background = Color(0xFFFBF1DF)
+                borderColor = if (homeReady) Orange.copy(alpha = 0.45f) else Line,
+                background = if (homeReady) Color(0xFFFBF1DF) else Paper2
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel("For live numbers", Orange)
                     Spacer(Modifier.weight(1f))
-                    Pill("Do this one", Orange)
+                    Pill(if (homeReady) "Do this one" else "Locked", if (homeReady) Orange else Muted)
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "On most bikes Peloton's app keeps the sensor stream to itself, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers. Do this only after OpenRide is your home screen — otherwise the bike boots to an empty screen.",
+                    if (homeReady) {
+                        "Peloton's app keeps the sensor stream to itself on most bikes, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers."
+                    } else {
+                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but Freewheel will not turn it off until OpenRide is what the bike boots into. Otherwise the bike comes up showing nothing. Set it in OpenRide → Profile → Device → Home screen, then reconnect."
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(Modifier.height(8.dp))
@@ -122,6 +127,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
                     CheckRow(
                         checked = app.packageId in ui.coreChoice,
                         onToggle = { vm.toggleCore(app.packageId) },
+                        enabled = homeReady,
                         title = app.label,
                         subtitle = app.packageId,
                         trailing = if (ui.coreDone) "OFF" else null
@@ -162,7 +168,10 @@ fun DoneScreen(vm: FreewheelViewModel) {
                     "Turn off $chosen selected"
                 },
                 onClick = vm::protect,
-                enabled = chosen > 0 && !ui.protectionDone && !ui.restoring,
+                enabled = chosen > 0 &&
+                    !ui.protectionDone &&
+                    !ui.restoring &&
+                    (ui.coreChoice.isEmpty() || homeReady),
                 busy = ui.busy == "Protecting",
                 modifier = Modifier.fillMaxWidth()
             )

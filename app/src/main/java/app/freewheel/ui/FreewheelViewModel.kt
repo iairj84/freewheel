@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 class FreewheelViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -331,9 +332,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startInstall() {
         if (ui.install.running) return
-        val client = kadb
-        if (client == null) {
-            ui = ui.copy(error = "Reconnect to the bike before installing.")
+        if (ui.savedBike == null && kadb == null) {
+            ui = ui.copy(error = "Connect to the bike once before installing.")
             return
         }
 
@@ -372,9 +372,20 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
                     ui = ui.copy(install = ui.install.copy(stage = "Installing ${app.name}"))
                     log("Sending ${app.name} to the bike…", app.id)
+
+                    val client = ensureClient()
                     adb.install(client, apk)
 
-                    app.packageId?.let { prefs.rememberInstalled(it, app.name) }
+                    // "No exception" is not the same as "it is on the bike".
+                    val packageId = app.packageId
+                    if (packageId != null && !adb.isInstalled(client, packageId)) {
+                        throw IOException(
+                            "${app.name} was sent, but Android does not list $packageId. " +
+                                "The bike probably rejected the build — wrong processor or a different signing key."
+                        )
+                    }
+
+                    packageId?.let { prefs.rememberInstalled(it, app.name) }
                     if (app.id == "grupetto") adb.grantOverlay(client)
 
                     completed += 1
@@ -424,14 +435,19 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun protect() {
-        val client = kadb ?: run {
-            ui = ui.copy(protectionMessage = "Reconnect to the bike first.")
-            return
-        }
         val updaters = ui.protectChoice
         val core = ui.coreChoice
         if (updaters.isEmpty() && core.isEmpty()) {
             ui = ui.copy(protectionMessage = "Choose at least one thing to turn off.")
+            return
+        }
+
+        // Turning off Peloton's app takes the bike's own screen with it. Refuse until
+        // OpenRide is what the bike boots into, or the bike comes up showing nothing.
+        if (core.isNotEmpty() && ui.bikeInfo?.openRideIsHome != true) {
+            ui = ui.copy(
+                protectionMessage = "OpenRide is not the bike's home screen yet, so Freewheel will not turn Peloton's app off — the bike would boot to an empty screen. Make OpenRide Home first (OpenRide → Profile → Device → Home screen), then come back."
+            )
             return
         }
 
@@ -440,6 +456,14 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             val disabledCore = mutableListOf<String>()
             val disabledUpdaters = mutableListOf<String>()
             val failed = mutableListOf<String>()
+
+            val client = try {
+                ensureClient()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(busy = null, protectionMessage = humanError(error))
+                return@launch
+            }
 
             // The stock app goes first: with it still running the sensor service can
             // hand its frames to Peloton instead of OpenRide or Grupetto.
@@ -475,12 +499,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun restore() {
-        val client = kadb ?: run {
-            ui = ui.copy(restoreMessage = "Reconnect to the bike first.")
-            return
-        }
         viewModelScope.launch {
             ui = ui.copy(restoring = true, restoreMessage = null)
+            val client = try {
+                ensureClient()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(restoring = false, restoreMessage = humanError(error))
+                return@launch
+            }
             val disabled = prefs.disabled()
             val installed = prefs.installed()
             val failures = mutableListOf<String>()
@@ -511,20 +538,50 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun launchOpenRide() {
-        val client = kadb ?: run {
-            ui = ui.copy(launchMessage = "Reconnect to the bike first.")
-            return
-        }
         viewModelScope.launch {
-            val ok = adb.launch(client, "dev.digitalducktape.openride.real")
-            ui = ui.copy(
-                launchMessage = if (ok) {
-                    "OpenRide is opening on the bike."
-                } else {
-                    "The bike did not answer. Wake the screen and try again."
-                }
-            )
+            try {
+                val client = ensureClient()
+                val ok = adb.launch(client, "dev.digitalducktape.openride.real")
+                ui = ui.copy(
+                    launchMessage = if (ok) {
+                        "OpenRide is opening on the bike."
+                    } else {
+                        "The bike did not answer. Wake the screen and try again."
+                    }
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(launchMessage = humanError(error))
+            }
         }
+    }
+
+    /**
+     * Bikes sleep and Wi-Fi drops, so a session that worked a minute ago may already be
+     * gone. Re-open it from the saved bike rather than sending the rider back to Connect.
+     */
+    private suspend fun ensureClient(): Kadb {
+        val existing = kadb
+        if (existing != null && alive(existing)) return existing
+
+        runCatching { existing?.close() }
+        kadb = null
+
+        val saved = ui.savedBike
+            ?: throw IOException("Connect to the bike once from the Connect screen first.")
+
+        ui = ui.copy(busy = "Reconnecting", notice = "Reconnecting to ${saved.model}…")
+        val client = adb.connect(saved.host, saved.port)
+        kadb = client
+        ui = ui.copy(notice = "Reconnected to ${saved.model}.")
+        return client
+    }
+
+    private suspend fun alive(client: Kadb): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = client.shell("echo freewheel-alive")
+            response.exitCode == 0 && response.output.contains("freewheel-alive")
+        }.getOrDefault(false)
     }
 
     private fun log(message: String, appId: String?, level: EventLevel = EventLevel.INFO) {
