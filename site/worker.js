@@ -7,7 +7,8 @@ export default {
       const headers = new Headers(asset.headers);
       headers.set("Content-Disposition", 'attachment; filename="Freewheel.apk"');
       headers.set("Content-Type", "application/vnd.android.package-archive");
-      headers.set("Cache-Control", "public, max-age=300");
+      // The APK is replaced in place on each build; never let an edge copy go stale.
+      headers.set("Cache-Control", "no-store");
       return new Response(asset.body, { status: asset.status, headers });
     }
 
