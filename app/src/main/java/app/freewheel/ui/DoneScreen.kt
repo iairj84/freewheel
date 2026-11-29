@@ -1,0 +1,233 @@
+package app.freewheel.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.freewheel.data.Screen
+import app.freewheel.data.UiState
+
+@Composable
+fun DoneScreen(vm: FreewheelViewModel) {
+    val ui = vm.ui
+    var confirmRestore by remember { mutableStateOf(false) }
+
+    ManualScaffold(
+        step = Screen.DONE,
+        title = "You're",
+        accent = "free.",
+        subtitle = "The hard part is over. OpenRide and Grupetto are on the bike; the rest is yours to tune.",
+        connected = ui.connected,
+        status = statusText(ui),
+        onBack = vm::back,
+        nextLabel = "Back to apps",
+        nextEnabled = true,
+        busy = false,
+        onNext = { vm.go(Screen.APPS) }
+    ) {
+        Panel {
+            SectionLabel("On the bike now", Moss)
+            Spacer(Modifier.height(7.dp))
+            val installed = ui.catalog.filter { it.app.id in ui.selected }
+            if (installed.isEmpty()) {
+                Text(
+                    "Nothing from this session's selection is listed. You can add apps from the previous screen.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else {
+                installed.forEach { resolved ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            resolved.app.name,
+                            style = MaterialTheme.typography.bodyLarge.copy(color = Ink)
+                        )
+                        Text(
+                            resolved.version,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton(
+            text = "Open OpenRide on the bike",
+            onClick = vm::launchOpenRide,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (ui.launchMessage != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(ui.launchMessage, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(Modifier.height(26.dp))
+        HorizontalDivider(color = Line)
+        Spacer(Modifier.height(20.dp))
+
+        Text("Keep it yours.", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Peloton's update services can replace or remove what you just installed. Pausing them is optional, reversible, and only touches the packages below.",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.height(12.dp))
+
+        val updaters = ui.bikeInfo?.updatersPresent.orEmpty()
+        if (updaters.isEmpty()) {
+            Panel {
+                Text(
+                    "No known Peloton updater packages were found. There is nothing to pause on this bike.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        } else {
+            Panel {
+                updaters.forEach { updater ->
+                    CheckRow(
+                        checked = updater.packageId in ui.protectChoice,
+                        onToggle = { vm.toggleProtect(updater.packageId) },
+                        title = updater.label,
+                        subtitle = updater.packageId,
+                        trailing = if (ui.protectionDone) "OFF" else null
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(
+                text = if (ui.protectionDone) {
+                    "Update services paused"
+                } else {
+                    "Pause ${ui.protectChoice.size} update ${if (ui.protectChoice.size == 1) "service" else "services"}"
+                },
+                onClick = vm::protect,
+                enabled = ui.protectChoice.isNotEmpty() && !ui.protectionDone && !ui.restoring,
+                busy = ui.busy == "Protecting",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "A paused updater may also pause firmware updates and Peloton's own app updates. Restore turns it back on.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (ui.protectionMessage != null) {
+            Spacer(Modifier.height(8.dp))
+            MessageBanner(ui.protectionMessage, false)
+        }
+
+        Spacer(Modifier.height(24.dp))
+        HorizontalDivider(color = Line)
+        Spacer(Modifier.height(20.dp))
+
+        Text("A way back.", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Restore re-enables every update service Freewheel paused and uninstalls every app Freewheel installed. Your settings and Peloton's own software are left alone.",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { confirmRestore = true },
+            enabled = !ui.restoring,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(2.dp),
+            border = BorderStroke(1.dp, if (ui.restoring) Line else Danger.copy(alpha = 0.6f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
+        ) {
+            Text(
+                "RESTORE THE BIKE",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+            )
+        }
+
+        if (ui.restoreMessage != null) {
+            Spacer(Modifier.height(8.dp))
+            MessageBanner(ui.restoreMessage, !ui.restored)
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Panel(borderColor = Line) {
+            SectionLabel("Straight answer")
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "Freewheel is an independent tool. It is not made by or endorsed by Peloton. You are changing a device you own; a future Peloton update could undo these changes or stop the apps from working.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = InkSoft)
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Made for the bike in your home, not a data center.",
+            style = MaterialTheme.typography.bodySmall.copy(
+                color = Muted,
+                fontWeight = FontWeight.Normal
+            )
+        )
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            containerColor = Paper2,
+            titleContentColor = Ink,
+            textContentColor = InkSoft,
+            title = {
+                Text("Restore the bike?", style = MaterialTheme.typography.headlineMedium)
+            },
+            text = {
+                Text(
+                    "Freewheel will turn every paused update service back on and uninstall the apps it installed. This cannot be undone from the phone.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRestore = false
+                        vm.restore()
+                    }
+                ) {
+                    Text(
+                        "RESTORE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Danger,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) {
+                    Text("CANCEL", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        )
+    }
+}

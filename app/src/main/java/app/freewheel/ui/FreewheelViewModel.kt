@@ -1,0 +1,525 @@
+package app.freewheel.ui
+
+import android.app.Application
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.freewheel.data.APPS
+import app.freewheel.data.AdbRepository
+import app.freewheel.data.BikeChoice
+import app.freewheel.data.CatalogRepository
+import app.freewheel.data.Endpoint
+import app.freewheel.data.EndpointKind
+import app.freewheel.data.EventLevel
+import app.freewheel.data.InstallEvent
+import app.freewheel.data.InstallUi
+import app.freewheel.data.NetworkScanner
+import app.freewheel.data.Prefs
+import app.freewheel.data.SavedBike
+import app.freewheel.data.Screen
+import app.freewheel.data.UiState
+import app.freewheel.data.appById
+import com.flyfishxu.kadb.Kadb
+import com.flyfishxu.kadb.mdns.KadbMdnsAndroid
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class FreewheelViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = Prefs(application)
+    private val adb = AdbRepository()
+    private val catalog = CatalogRepository()
+
+    private var kadb: Kadb? = null
+    private var mdns: KadbMdnsAndroid? = null
+    private var mdnsJob: Job? = null
+    private var scanJob: Job? = null
+
+    var ui by mutableStateOf(UiState())
+        private set
+
+    init {
+        val saved = prefs.savedBike
+        ui = ui.copy(
+            savedBike = saved,
+            host = saved?.host.orEmpty(),
+            port = (saved?.port ?: 5555).toString()
+        )
+    }
+
+    fun chooseBike(choice: BikeChoice) {
+        ui = ui.copy(bike = choice, error = null, notice = null)
+    }
+
+    fun go(screen: Screen) {
+        ui = ui.copy(screen = screen, error = null)
+    }
+
+    fun back() {
+        if (ui.install.running) return
+        val previous = when (ui.screen) {
+            Screen.WELCOME -> Screen.WELCOME
+            Screen.PREPARE -> Screen.WELCOME
+            Screen.CONNECT -> Screen.PREPARE
+            Screen.APPS -> Screen.CONNECT
+            Screen.INSTALL -> Screen.APPS
+            Screen.DONE -> Screen.APPS
+        }
+        ui = ui.copy(screen = previous, error = null, notice = null)
+    }
+
+    fun dismissMessage() {
+        ui = ui.copy(error = null, notice = null)
+    }
+
+    fun updateHost(value: String) {
+        ui = ui.copy(host = value, error = null)
+    }
+
+    fun updatePort(value: String) {
+        ui = ui.copy(port = value.filter { it.isDigit() }.take(5), error = null)
+    }
+
+    fun updatePairingPort(value: String) {
+        ui = ui.copy(pairingPort = value.filter { it.isDigit() }.take(5), error = null)
+    }
+
+    fun updateCode(value: String) {
+        ui = ui.copy(code = value.filter { it.isDigit() }.take(6), error = null)
+    }
+
+    fun useEndpoint(endpoint: Endpoint) {
+        ui = when (endpoint.kind) {
+            EndpointKind.PAIRING -> ui.copy(
+                host = endpoint.host,
+                pairingPort = endpoint.port.toString(),
+                notice = "Pairing dialog found. Type the six-digit code from the bike."
+            )
+            EndpointKind.CONNECT -> ui.copy(
+                host = endpoint.host,
+                port = endpoint.port.toString(),
+                notice = "Connection port filled in. Press Connect."
+            )
+        }
+    }
+
+    fun scan() {
+        if (ui.scanning) return
+        stopDiscovery()
+        ui = ui.copy(
+            scanning = true,
+            endpoints = emptyList(),
+            error = null,
+            notice = "Looking for bikes on this Wi-Fi…"
+        )
+
+        val discovery = runCatching { KadbMdnsAndroid(getApplication()) }.getOrNull()
+        if (discovery != null) {
+            mdns = discovery
+            runCatching { discovery.start() }
+            mdnsJob = viewModelScope.launch {
+                discovery.state.collect { state ->
+                    val paired = state.connectDevices.map {
+                        Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.CONNECT)
+                    }
+                    val pairing = state.pairDevices.map {
+                        Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.PAIRING)
+                    }
+                    val all = (ui.endpoints + paired + pairing)
+                        .distinctBy { it.host to it.port }
+                    ui = ui.copy(endpoints = all)
+                }
+            }
+        }
+
+        scanJob = viewModelScope.launch {
+            val ips = NetworkScanner.scan {}
+            val guessed = ips.map { Endpoint("ADB on 5555", it, 5555, EndpointKind.CONNECT) }
+            ui = ui.copy(
+                endpoints = (ui.endpoints + guessed).distinctBy { it.host to it.port }
+            )
+            delay(800)
+            ui = ui.copy(scanning = false)
+            if (ui.endpoints.isEmpty()) {
+                ui = ui.copy(
+                    notice = "No bikes answered. Check the same Wi-Fi, or enter the IP from the bike by hand."
+                )
+            }
+            delay(8_000)
+            stopMdnsOnly()
+        }
+    }
+
+    fun connect() {
+        val host = ui.host.trim()
+        val port = ui.port.toIntOrNull() ?: 5555
+        if (host.isBlank()) {
+            ui = ui.copy(error = "Enter the bike's IP address first.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                connectInternal(host, port)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(busy = null, error = humanError(error))
+            }
+        }
+    }
+
+    fun connectSaved() {
+        val saved = ui.savedBike ?: return
+        ui = ui.copy(host = saved.host, port = saved.port.toString())
+        viewModelScope.launch {
+            try {
+                connectInternal(saved.host, saved.port)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(busy = null, error = humanError(error))
+            }
+        }
+    }
+
+    fun pairAndConnect() {
+        val host = ui.host.trim()
+        val pairingPort = ui.pairingPort.toIntOrNull()
+        val connectPort = ui.port.toIntOrNull() ?: 5555
+        val code = ui.code.trim()
+
+        if (host.isBlank() || pairingPort == null) {
+            ui = ui.copy(error = "Enter the bike's IP and pairing port first.")
+            return
+        }
+        if (code.length != 6) {
+            ui = ui.copy(error = "The pairing code is six digits. Check the dialog on the bike.")
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            ui = ui.copy(
+                error = "Pairing with a code needs Android 10 or newer on this phone. Use a computer to enable Wi-Fi debugging once, then connect to port 5555."
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            ui = ui.copy(busy = "Pairing", error = null, notice = "Pairing with the bike…")
+            try {
+                adb.pair(host, pairingPort, code)
+                ui = ui.copy(notice = "Paired. Opening the connection…")
+                connectInternal(host, connectPort)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(busy = null, error = humanError(error))
+            }
+        }
+    }
+
+    private suspend fun connectInternal(host: String, port: Int) {
+        ui = ui.copy(
+            busy = "Connecting",
+            error = null,
+            notice = "Look at the bike screen. Tap Allow if Android asks."
+        )
+        runCatching { kadb?.close() }
+        kadb = null
+
+        val client = adb.connect(host, port)
+        val info = try {
+            adb.inspect(client, "$host:$port")
+        } catch (error: Throwable) {
+            runCatching { client.close() }
+            throw error
+        }
+        kadb = client
+
+        val saved = SavedBike(host, port, info.model, info.build, System.currentTimeMillis())
+        prefs.savedBike = saved
+
+        val compatible = ui.selected.filter { id ->
+            val minimum = appById(id)?.minSdk ?: 26
+            info.sdk >= minimum
+        }.toSet()
+
+        ui = ui.copy(
+            host = host,
+            port = port.toString(),
+            bikeInfo = info,
+            savedBike = saved,
+            busy = null,
+            notice = "Connected to ${info.model}.",
+            selected = compatible.ifEmpty { setOf("grupetto") },
+            protectChoice = info.updatersPresent.map { it.packageId }.toSet()
+        )
+
+        loadCatalog()
+    }
+
+    fun forgetBike() {
+        prefs.savedBike = null
+        ui = ui.copy(savedBike = null, bikeInfo = null)
+        runCatching { kadb?.close() }
+        kadb = null
+    }
+
+    fun loadCatalog() {
+        if (ui.catalogLoading) return
+        ui = ui.copy(catalogLoading = true, catalogError = null)
+        viewModelScope.launch {
+            try {
+                val resolved = APPS.map { catalog.resolve(it) }
+                ui = ui.copy(catalog = resolved, catalogLoading = false)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(catalogLoading = false, catalogError = humanError(error))
+            }
+        }
+    }
+
+    fun toggleApp(id: String) {
+        val app = appById(id) ?: return
+        val sdk = ui.bikeInfo?.sdk ?: return
+        if (sdk < app.minSdk) return
+
+        val next = ui.selected.toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        ui = ui.copy(selected = next)
+    }
+
+    fun isCompatible(app: app.freewheel.data.CatalogApp): Boolean {
+        val sdk = ui.bikeInfo?.sdk ?: return true
+        return sdk >= app.minSdk
+    }
+
+    fun startInstall() {
+        if (ui.install.running) return
+        val client = kadb
+        if (client == null) {
+            ui = ui.copy(error = "Reconnect to the bike before installing.")
+            return
+        }
+
+        val sdk = ui.bikeInfo?.sdk ?: 0
+        val chosen = ui.catalog.filter { resolved ->
+            resolved.app.id in ui.selected && sdk >= resolved.app.minSdk
+        }
+        if (chosen.isEmpty()) {
+            ui = ui.copy(error = "Choose at least one compatible app.")
+            return
+        }
+
+        ui = ui.copy(
+            screen = Screen.INSTALL,
+            install = InstallUi(running = true, stage = "Starting…")
+        )
+
+        viewModelScope.launch {
+            val directory = File(getApplication<Application>().cacheDir, "apks").apply { mkdirs() }
+            var completed = 0
+            try {
+                for (resolved in chosen) {
+                    val app = resolved.app
+                    ui = ui.copy(install = ui.install.copy(stage = "Preparing ${app.name}"))
+                    log("${app.name} ${resolved.version}", app.id)
+
+                    val apk = catalog.download(resolved, directory) { fraction ->
+                        val overall = (completed + fraction * 0.7f) / chosen.size
+                        ui = ui.copy(
+                            install = ui.install.copy(
+                                progress = overall.coerceIn(0f, 0.99f),
+                                stage = "Downloading ${app.name}"
+                            )
+                        )
+                    }
+
+                    ui = ui.copy(install = ui.install.copy(stage = "Installing ${app.name}"))
+                    log("Sending ${app.name} to the bike…", app.id)
+                    adb.install(client, apk)
+
+                    app.packageId?.let { prefs.rememberInstalled(it, app.name) }
+                    if (app.id == "grupetto") adb.grantOverlay(client)
+
+                    completed += 1
+                    log(
+                        "${app.name} installed.",
+                        app.id,
+                        EventLevel.OK
+                    )
+                    ui = ui.copy(
+                        install = ui.install.copy(
+                            progress = completed.toFloat() / chosen.size,
+                            stage = "${app.name} installed"
+                        )
+                    )
+                }
+
+                ui = ui.copy(
+                    install = ui.install.copy(
+                        running = false,
+                        done = true,
+                        progress = 1f,
+                        stage = "All done"
+                    )
+                )
+                log("Everything is on the bike.", null, EventLevel.OK)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val message = humanInstallError(error)
+                log(message, null, EventLevel.ERROR)
+                ui = ui.copy(
+                    install = ui.install.copy(running = false, error = message, stage = "Stopped")
+                )
+            }
+        }
+    }
+
+    fun toggleProtect(packageId: String) {
+        val next = ui.protectChoice.toMutableSet()
+        if (!next.add(packageId)) next.remove(packageId)
+        ui = ui.copy(protectChoice = next)
+    }
+
+    fun protect() {
+        val client = kadb ?: run {
+            ui = ui.copy(protectionMessage = "Reconnect to the bike first.")
+            return
+        }
+        if (ui.protectChoice.isEmpty()) {
+            ui = ui.copy(protectionMessage = "Choose at least one update service.")
+            return
+        }
+
+        viewModelScope.launch {
+            ui = ui.copy(busy = "Protecting", protectionMessage = null)
+            val disabled = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for (packageId in ui.protectChoice) {
+                if (adb.disable(client, packageId)) disabled.add(packageId) else failed.add(packageId)
+            }
+            if (disabled.isNotEmpty()) prefs.rememberDisabled(disabled)
+            ui = ui.copy(
+                busy = null,
+                protectionDone = disabled.isNotEmpty(),
+                protectionMessage = when {
+                    failed.isNotEmpty() -> "Could not disable: ${failed.joinToString()}"
+                    disabled.isEmpty() -> "Nothing was changed."
+                    else -> "${disabled.size} update ${if (disabled.size == 1) "service" else "services"} disabled."
+                }
+            )
+        }
+    }
+
+    fun restore() {
+        val client = kadb ?: run {
+            ui = ui.copy(restoreMessage = "Reconnect to the bike first.")
+            return
+        }
+        viewModelScope.launch {
+            ui = ui.copy(restoring = true, restoreMessage = null)
+            val disabled = prefs.disabled()
+            val installed = prefs.installed()
+            val failures = mutableListOf<String>()
+
+            for (packageId in disabled) {
+                if (!adb.enable(client, packageId)) failures.add(packageId)
+            }
+            for ((packageId, name) in installed) {
+                runCatching { adb.uninstall(client, packageId) }
+                    .onFailure { failures.add(name) }
+            }
+
+            prefs.clearJournal()
+            ui = ui.copy(
+                restoring = false,
+                restored = true,
+                protectionDone = false,
+                protectChoice = emptySet(),
+                restoreMessage = if (failures.isEmpty()) {
+                    "Restored. Update services are back on and Freewheel's apps are removed."
+                } else {
+                    "Partly restored. Could not change: ${failures.joinToString()}"
+                }
+            )
+        }
+    }
+
+    fun launchOpenRide() {
+        val client = kadb ?: run {
+            ui = ui.copy(launchMessage = "Reconnect to the bike first.")
+            return
+        }
+        viewModelScope.launch {
+            val ok = adb.launch(client, "dev.digitalducktape.openride.real")
+            ui = ui.copy(
+                launchMessage = if (ok) {
+                    "OpenRide is opening on the bike."
+                } else {
+                    "The bike did not answer. Wake the screen and try again."
+                }
+            )
+        }
+    }
+
+    private fun log(message: String, appId: String?, level: EventLevel = EventLevel.INFO) {
+        val events = (ui.install.events + InstallEvent(message, level, appId)).takeLast(120)
+        ui = ui.copy(install = ui.install.copy(events = events))
+    }
+
+    private fun stopMdnsOnly() {
+        mdnsJob?.cancel()
+        mdnsJob = null
+        runCatching { mdns?.stop() }
+        mdns = null
+    }
+
+    private fun stopDiscovery() {
+        stopMdnsOnly()
+        scanJob?.cancel()
+        scanJob = null
+        ui = ui.copy(scanning = false)
+    }
+
+    private fun humanError(error: Throwable): String {
+        val message = error.message ?: error.javaClass.simpleName
+        return when {
+            message.contains("authoriz", true) || message.contains("auth", true) ->
+                "The bike has not authorised this phone. Look at the bike screen and tap Allow, then try again."
+            message.contains("timeout", true) || message.contains("timed out", true) ->
+                "The bike did not answer in time. Keep the screen awake, check the same Wi-Fi, and try again."
+            message.contains("pair", true) ->
+                "Pairing failed. The six-digit code expires quickly. Open the pairing dialog again and retype it."
+            message.contains("connect", true) ->
+                "Could not reach the bike. Check the IP and port, and that Wireless debugging is still on."
+            else -> message
+        }
+    }
+
+    private fun humanInstallError(error: Throwable): String {
+        val message = error.message ?: error.javaClass.simpleName
+        return when {
+            message.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", true) ->
+                "An older copy signed with a different key is already on the bike. Uninstall it first."
+            message.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", true) ->
+                "The bike is out of storage. Remove an app and try again."
+            message.contains("INSTALL_FAILED_NO_MATCHING_ABIS", true) ->
+                "This build does not match the bike's processor."
+            message.contains("INSTALL_FAILED_OLDER_SDK", true) ->
+                "This app needs a newer Android version than the bike has."
+            else -> message
+        }
+    }
+
+    override fun onCleared() {
+        stopDiscovery()
+        runCatching { kadb?.close() }
+        kadb = null
+        super.onCleared()
+    }
+}

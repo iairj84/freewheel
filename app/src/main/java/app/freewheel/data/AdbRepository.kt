@@ -1,0 +1,110 @@
+package app.freewheel.data
+
+import com.flyfishxu.kadb.Kadb
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+class AdbRepository {
+
+    suspend fun pair(host: String, port: Int, code: String) = withContext(Dispatchers.IO) {
+        Kadb.pair(host, port, code)
+    }
+
+    suspend fun connect(host: String, port: Int): Kadb = withContext(Dispatchers.IO) {
+        val kadb = Kadb.create(
+            host = host,
+            port = port,
+            connectTimeout = 15_000,
+            socketTimeout = 30_000
+        )
+        try {
+            val hello = kadb.shell("echo freewheel-ready")
+            if (hello.exitCode != 0 || !hello.output.contains("freewheel-ready")) {
+                throw IOException("The bike answered, but did not accept this phone.")
+            }
+            kadb
+        } catch (error: Throwable) {
+            runCatching { kadb.close() }
+            throw error
+        }
+    }
+
+    suspend fun inspect(kadb: Kadb, serial: String): BikeInfo = withContext(Dispatchers.IO) {
+        fun prop(name: String): String = kadb.shell("getprop $name").output.trim()
+
+        val model = prop("ro.product.model").ifBlank { "Peloton" }
+        val android = prop("ro.build.version.release").ifBlank { "Unknown" }
+        val sdk = prop("ro.build.version.sdk").toIntOrNull() ?: 0
+        val build = prop("ro.build.display.id").ifBlank { "Unknown build" }
+
+        val packages = kadb.shell("pm list packages").output
+            .lineSequence()
+            .map { it.trim().removePrefix("package:") }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val homeApp = kadb.shell(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        ).output.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.contains("/") }
+            ?: "Unknown"
+
+        val dfLine = kadb.shell("df -k /data").output.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.startsWith("/") }
+
+        val parts = dfLine?.split(Regex("\\s+")) ?: emptyList()
+        val total = parts.getOrNull(1)?.toLongOrNull()?.let { it / 1024.0 / 1024.0 }
+        val used = parts.getOrNull(2)?.toLongOrNull()?.let { it / 1024.0 / 1024.0 }
+
+        BikeInfo(
+            model = model,
+            androidVersion = android,
+            sdk = sdk,
+            build = build,
+            homeApp = homeApp,
+            storageUsedGb = used?.let { Math.round(it * 10) / 10.0 },
+            storageTotalGb = total?.let { Math.round(it * 10) / 10.0 },
+            installed = packages,
+            serial = serial
+        )
+    }
+
+    suspend fun install(kadb: Kadb, apk: File) = withContext(Dispatchers.IO) {
+        kadb.install(apk, "-r", "-g")
+    }
+
+    suspend fun grantOverlay(kadb: Kadb) = withContext(Dispatchers.IO) {
+        kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
+    }
+
+    suspend fun disable(kadb: Kadb, packageId: String): Boolean = withContext(Dispatchers.IO) {
+        val response = kadb.shell("pm disable-user --user 0 $packageId")
+        response.exitCode == 0 &&
+            !response.output.contains("Error", true) &&
+            !response.output.contains("Exception", true)
+    }
+
+    suspend fun enable(kadb: Kadb, packageId: String): Boolean = withContext(Dispatchers.IO) {
+        val response = kadb.shell("pm enable $packageId")
+        response.exitCode == 0 &&
+            !response.output.contains("Error", true) &&
+            !response.output.contains("Exception", true)
+    }
+
+    suspend fun uninstall(kadb: Kadb, packageId: String) = withContext(Dispatchers.IO) {
+        kadb.uninstall(packageId)
+    }
+
+    suspend fun launch(kadb: Kadb, packageId: String): Boolean = withContext(Dispatchers.IO) {
+        val response = kadb.shell(
+            "monkey -p $packageId -c android.intent.category.LAUNCHER 1"
+        )
+        response.exitCode == 0 &&
+            !response.output.contains("No activities found", true) &&
+            !response.output.contains("aborted", true)
+    }
+}

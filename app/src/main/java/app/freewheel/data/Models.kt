@@ -1,0 +1,162 @@
+package app.freewheel.data
+
+enum class Screen(val index: Int, val label: String) {
+    WELCOME(0, "Start"),
+    PREPARE(1, "Your bike"),
+    CONNECT(2, "Connect"),
+    APPS(3, "Apps"),
+    INSTALL(4, "Install"),
+    DONE(5, "Ride")
+}
+
+enum class BikeChoice(
+    val label: String,
+    val shortLabel: String,
+    val summary: String,
+    val cable: String,
+    val android: String,
+    val wireless: Boolean
+) {
+    ORIGINAL(
+        label = "Bike (original)",
+        shortLabel = "Original",
+        summary = "Micro-USB, older Android. A computer sets up Wi-Fi the first time.",
+        cable = "micro-USB",
+        android = "Android 7–9",
+        wireless = false
+    ),
+    BIKE_PLUS(
+        label = "Bike+",
+        shortLabel = "Bike+",
+        summary = "USB-C, Android 10. A computer sets up Wi-Fi the first time.",
+        cable = "USB-C",
+        android = "Android 10",
+        wireless = false
+    ),
+    NEWER(
+        label = "Newer Bike (2023+)",
+        shortLabel = "Newer",
+        summary = "USB-C, Android 11. Pair with a code — no computer.",
+        cable = "USB-C",
+        android = "Android 11",
+        wireless = true
+    ),
+    UNSURE(
+        label = "I'm not sure",
+        shortLabel = "Not sure",
+        summary = "Try Wi-Fi pairing first. If there is no code option, use the cable once.",
+        cable = "either",
+        android = "Android 7–11",
+        wireless = true
+    )
+}
+
+enum class EndpointKind { PAIRING, CONNECT }
+
+data class Endpoint(
+    val name: String,
+    val host: String,
+    val port: Int,
+    val kind: EndpointKind
+)
+
+data class UpdaterPackage(
+    val packageId: String,
+    val label: String
+)
+
+data class BikeInfo(
+    val model: String,
+    val androidVersion: String,
+    val sdk: Int,
+    val build: String,
+    val homeApp: String,
+    val storageUsedGb: Double?,
+    val storageTotalGb: Double?,
+    val installed: Set<String>,
+    val serial: String
+) {
+    fun has(packageId: String) = installed.contains(packageId)
+
+    val updatersPresent: List<UpdaterPackage>
+        get() = UPDATERS.filter { installed.contains(it.packageId) }
+}
+
+data class CatalogApp(
+    val id: String,
+    val name: String,
+    val role: String,
+    val description: String,
+    val packageId: String?,
+    val core: Boolean = false,
+    val hint: String? = null,
+    val minSdk: Int = 26,
+    val repo: String? = null,
+    val assetPattern: String? = null,
+    val pinnedUrl: String? = null,
+    val pinnedVersion: String? = null,
+    val fallbackUrl: String? = null,
+    val fallbackVersion: String? = null
+)
+
+data class ResolvedApp(
+    val app: CatalogApp,
+    val version: String,
+    val downloadUrl: String,
+    val sizeBytes: Long?
+)
+
+data class SavedBike(
+    val host: String,
+    val port: Int,
+    val model: String,
+    val build: String,
+    val lastConnected: Long
+)
+
+enum class EventLevel { INFO, OK, ERROR }
+
+data class InstallEvent(
+    val message: String,
+    val level: EventLevel = EventLevel.INFO,
+    val appId: String? = null
+)
+
+data class InstallUi(
+    val running: Boolean = false,
+    val progress: Float = 0f,
+    val stage: String = "",
+    val events: List<InstallEvent> = emptyList(),
+    val done: Boolean = false,
+    val error: String? = null
+)
+
+data class UiState(
+    val screen: Screen = Screen.WELCOME,
+    val bike: BikeChoice = BikeChoice.NEWER,
+    val host: String = "",
+    val port: String = "5555",
+    val pairingPort: String = "",
+    val code: String = "",
+    val scanning: Boolean = false,
+    val endpoints: List<Endpoint> = emptyList(),
+    val busy: String? = null,
+    val error: String? = null,
+    val notice: String? = null,
+    val bikeInfo: BikeInfo? = null,
+    val savedBike: SavedBike? = null,
+    val catalog: List<ResolvedApp> = emptyList(),
+    val catalogLoading: Boolean = false,
+    val catalogError: String? = null,
+    val selected: Set<String> = setOf("openride", "grupetto"),
+    val install: InstallUi = InstallUi(),
+    val protectChoice: Set<String> = emptySet(),
+    val protectionDone: Boolean = false,
+    val protectionMessage: String? = null,
+    val restoring: Boolean = false,
+    val restored: Boolean = false,
+    val restoreMessage: String? = null,
+    val launchMessage: String? = null
+) {
+    val connected: Boolean get() = bikeInfo != null
+}
