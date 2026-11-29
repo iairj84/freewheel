@@ -102,6 +102,10 @@ fun WelcomeScreen(vm: FreewheelViewModel) {
         Fact("03", "Two apps deep", "OpenRide gives you a ride screen. Grupetto puts the numbers over anything else.")
 
         Spacer(Modifier.height(22.dp))
+        if (ui.update.available || ui.update.message != null || ui.update.error != null) {
+            UpdateCard(vm)
+            Spacer(Modifier.height(12.dp))
+        }
         PrimaryButton(
             text = "Start the setup",
             onClick = { vm.go(Screen.PREPARE) },

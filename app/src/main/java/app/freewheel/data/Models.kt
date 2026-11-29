@@ -178,6 +178,21 @@ data class InstallUi(
     val error: String? = null
 )
 
+data class UpdateUi(
+    val checking: Boolean = false,
+    val versionName: String? = null,
+    val downloadUrl: String? = null,
+    val sizeBytes: Long = 0,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val readyPath: String? = null,
+    val message: String? = null,
+    val error: String? = null
+) {
+    val available: Boolean get() = versionName != null
+    val ready: Boolean get() = readyPath != null
+}
+
 data class UiState(
     val screen: Screen = Screen.WELCOME,
     val bike: BikeChoice = BikeChoice.NEWER,
@@ -209,7 +224,8 @@ data class UiState(
     val restoring: Boolean = false,
     val restored: Boolean = false,
     val restoreMessage: String? = null,
-    val launchMessage: String? = null
+    val launchMessage: String? = null,
+    val update: UpdateUi = UpdateUi()
 ) {
     val connected: Boolean get() = bikeInfo != null
 }

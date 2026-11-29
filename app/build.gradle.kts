@@ -12,8 +12,8 @@ android {
         applicationId = "app.freewheel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.4.5"
+        versionCode = 12
+        versionName = "0.5.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -38,6 +38,8 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.VERSION_NAME/CODE are what the updater compares against.
+        buildConfig = true
     }
 
     packaging {

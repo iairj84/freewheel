@@ -40,6 +40,11 @@ Download `Freewheel.apk` from the [latest release](../../releases/latest) and
 open it on the phone. Android will ask you to allow installs from that source;
 that warning is expected for a sideloaded build.
 
+After that, updates arrive in the app: on launch Freewheel asks GitHub for the
+newest release, and if it is newer it offers **Update** — download, then
+**Install** — and Android's installer takes over. The phone needs to allow
+installs from Freewheel once.
+
 If you installed a preview build from before v0.4.4, uninstall it first — those
 were signed with a different key, and Android will not update across keys.
 
@@ -52,8 +57,14 @@ Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
 zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
 apksigner sign --ks keystore/freewheel-sideload.jks --ks-key-alias freewheel \
   --ks-pass pass:freewheel-sideload --key-pass pass:freewheel-sideload \
-  --out Freewheel.apk aligned.apk
+  --out dist/Freewheel-<version>.apk aligned.apk
+
+# The repository keeps one copy of the APK: the one the download site serves.
+cp dist/Freewheel-<version>.apk site/public/Freewheel.apk
 ```
+
+`dist/` is build output and is not tracked; `site/public/Freewheel.apk` is the
+only APK in version control, and the GitHub release uploads that same file.
 
 The signing key is not in the repository on purpose: with it, anyone could sign
 an APK that Android accepts as an update to an installed Freewheel. See

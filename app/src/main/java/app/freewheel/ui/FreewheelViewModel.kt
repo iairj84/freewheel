@@ -1,12 +1,14 @@
 package app.freewheel.ui
 
 import android.app.Application
+import android.content.pm.PackageInfo
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.freewheel.BuildConfig
 import app.freewheel.data.APPS
 import app.freewheel.data.AdbRepository
 import app.freewheel.data.BikeChoice
@@ -22,7 +24,9 @@ import app.freewheel.data.Prefs
 import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
+import app.freewheel.data.UpdateChecker
 import app.freewheel.data.appById
+import app.freewheel.data.isNewerVersion
 import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.mdns.KadbMdnsAndroid
 import kotlinx.coroutines.CancellationException
@@ -44,6 +48,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private val prefs = Prefs(application)
     private val adb = AdbRepository()
     private val catalog = CatalogRepository()
+    private val updates = UpdateChecker()
 
     private var kadb: Kadb? = null
     private var mdns: KadbMdnsAndroid? = null
@@ -62,6 +67,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             host = saved?.host.orEmpty(),
             port = (saved?.port ?: 5555).toString()
         )
+        checkForUpdate()
     }
 
     fun chooseBike(choice: BikeChoice) {
@@ -88,6 +94,100 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     fun dismissMessage() {
         ui = ui.copy(error = null, notice = null)
     }
+
+    /**
+     * One unauthenticated call carries the newest tag and the address of its APK. The
+     * tag decides whether to offer an update; the file's own version code decides
+     * whether one is installed, so a mistyped tag cannot push an older build over this.
+     */
+    fun checkForUpdate() {
+        if (ui.update.checking || ui.update.available || ui.update.ready) return
+        ui = ui.copy(update = ui.update.copy(checking = true, error = null))
+        viewModelScope.launch {
+            val release = runCatching { updates.latest() }.getOrNull()
+            val newer = release != null && isNewerVersion(release.versionName, BuildConfig.VERSION_NAME)
+            ui = if (newer && release != null) {
+                ui.copy(
+                    update = ui.update.copy(
+                        checking = false,
+                        versionName = release.versionName,
+                        downloadUrl = release.downloadUrl,
+                        sizeBytes = release.sizeBytes
+                    )
+                )
+            } else {
+                ui.copy(update = ui.update.copy(checking = false))
+            }
+        }
+    }
+
+    /** Fetches the newer build into the cache and checks what actually arrived. */
+    fun downloadUpdate() {
+        val version = ui.update.versionName ?: return
+        val url = ui.update.downloadUrl ?: return
+        if (ui.update.downloading) return
+
+        ui = ui.copy(
+            update = ui.update.copy(downloading = true, progress = 0f, message = null, error = null)
+        )
+        viewModelScope.launch {
+            try {
+                val directory = File(getApplication<Application>().cacheDir, "updates").apply { mkdirs() }
+                val file = updates.download(url, File(directory, "Freewheel-$version.apk")) { fraction ->
+                    ui = ui.copy(update = ui.update.copy(progress = fraction))
+                }
+
+                val archive = archiveInfo(file)
+                val self = getApplication<Application>().packageName
+                when {
+                    archive == null || archive.packageName != self -> {
+                        file.delete()
+                        throw IOException("That download is not a Freewheel build, so it was thrown away.")
+                    }
+                    archive.longVersionCode <= BuildConfig.VERSION_CODE -> {
+                        file.delete()
+                        ui = ui.copy(
+                            update = ui.update.copy(
+                                downloading = false,
+                                progress = 0f,
+                                versionName = null,
+                                downloadUrl = null,
+                                message = "This is already the newest build."
+                            )
+                        )
+                    }
+                    else -> ui = ui.copy(
+                        update = ui.update.copy(
+                            downloading = false,
+                            progress = 1f,
+                            readyPath = file.absolutePath,
+                            versionName = archive.versionName?.takeIf { it.isNotBlank() } ?: version,
+                            message = null
+                        )
+                    )
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(
+                    update = ui.update.copy(
+                        downloading = false,
+                        progress = 0f,
+                        error = "The update did not download. ${error.message.orEmpty()}".trim()
+                    )
+                )
+            }
+        }
+    }
+
+    fun dismissUpdateMessage() {
+        ui = ui.copy(update = ui.update.copy(message = null, error = null))
+    }
+
+    /** The file itself is the authority on which build it holds. */
+    @Suppress("DEPRECATION")
+    private fun archiveInfo(file: File): PackageInfo? = runCatching {
+        getApplication<Application>().packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+    }.getOrNull()
 
     fun updateHost(value: String) {
         ui = ui.copy(host = value, error = null)
