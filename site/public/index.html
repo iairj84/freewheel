@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freewheel — Peloton tools from your phone</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #F2ECE1; color: #17201B;
+    font: 16px/1.6 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 2rem 1.25rem;
+  }
+  main { width: 100%; max-width: 34rem; }
+  .kicker {
+    font: 600 .7rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .16em; text-transform: uppercase; color: #2E5843;
+  }
+  h1 {
+    font: 600 2rem/1.15 ui-serif, Georgia, serif; letter-spacing: -.02em;
+    margin: .55rem 0 .5rem;
+  }
+  p { margin: .5rem 0; color: #46514A; }
+  .btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    margin: 1.75rem 0 1rem; padding: 1rem 1.25rem;
+    background: #17201B; color: #FBF7F0; text-decoration: none;
+    border: 1px solid #17201B; border-radius: 2px;
+  }
+  .btn:hover, .btn:focus-visible { background: #D9542B; border-color: #D9542B; }
+  .btn span.lbl {
+    font: 700 .78rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .12em; text-transform: uppercase;
+  }
+  .btn span.meta { font: 400 .72rem/1 ui-monospace, monospace; opacity: .7; white-space: nowrap; }
+  ol { margin: 1.25rem 0 0; padding-left: 1.15rem; color: #46514A; }
+  li { margin: .4rem 0; }
+  .note {
+    margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid #D8CDBB;
+    font-size: .82rem; color: #7D837A;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .85em; background: #E9E0D1; padding: .1em .35em; border-radius: 2px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">Freewheel 0.1.0 · Android</div>
+  <h1>Install OpenRide from your phone</h1>
+  <p>The OpenPelo workflow, without a Windows or Mac computer: pair with the bike over Wi-Fi, install OpenRide and Grupetto, and keep a way back.</p>
+
+  <a class="btn" href="/Freewheel.apk" download="Freewheel.apk" type="application/vnd.android.package-archive">
+    <span class="lbl">Download Freewheel.apk</span>
+    <span class="meta" id="size">Android 8.0+</span>
+  </a>
+
+  <ol>
+    <li>Download on the phone, then tap the file in your notifications.</li>
+    <li>Allow installs from your browser when Android asks.</li>
+    <li>Put the phone and the bike on the same Wi-Fi before pairing.</li>
+  </ol>
+
+  <p class="note">
+    This is a self-signed build, so Android shows an "unknown app" warning — expected.
+    Package <code>app.freewheel</code>. Never factory-reset the bike to make ADB work.
+  </p>
+</main>
+<script>
+  fetch('/Freewheel.apk', { method: 'HEAD' })
+    .then(r => Number(r.headers.get('content-length') || 0))
+    .then(n => { if (n > 0) document.getElementById('size').textContent = (n / 1048576).toFixed(1) + ' MB · Android 8.0+'; })
+    .catch(() => {});
+</script>
+</body>
+</html>

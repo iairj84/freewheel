@@ -10,3 +10,6 @@ local.properties
 
 *.log
 .kotlin/
+
+keystore/*.jks
+*.keystore
