@@ -96,18 +96,30 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(code = value.filter { it.isDigit() }.take(6), error = null)
     }
 
-    fun useEndpoint(endpoint: Endpoint) {
-        ui = when (endpoint.kind) {
-            EndpointKind.PAIRING -> ui.copy(
+    /**
+     * A bike advertises two things while wireless debugging is on: a plain ADB port
+     * and, while the pairing dialog is open, a pairing port. Tapping the plain one
+     * connects with no code at all; the other asks only for the six digits.
+     */
+    fun connectEndpoint(endpoint: Endpoint) {
+        when (endpoint.kind) {
+            EndpointKind.PAIRING -> ui = ui.copy(
                 host = endpoint.host,
                 pairingPort = endpoint.port.toString(),
-                notice = "Pairing dialog found. Type the six-digit code from the bike."
+                needsCode = true,
+                code = "",
+                error = null,
+                notice = "Type the six-digit code shown on the bike."
             )
-            EndpointKind.CONNECT -> ui.copy(
-                host = endpoint.host,
-                port = endpoint.port.toString(),
-                notice = "Connection port filled in. Press Connect."
-            )
+            EndpointKind.CONNECT -> {
+                ui = ui.copy(
+                    host = endpoint.host,
+                    port = endpoint.port.toString(),
+                    error = null,
+                    notice = null
+                )
+                connect()
+            }
         }
     }
 
@@ -135,7 +147,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     val all = (ui.endpoints + paired + pairing)
                         .distinctBy { it.host to it.port }
-                    ui = ui.copy(endpoints = all)
+                    val discoveredPairing = ui.pairingPort
+                        .ifBlank { pairing.firstOrNull()?.port?.toString().orEmpty() }
+                    ui = ui.copy(endpoints = all, pairingPort = discoveredPairing)
                 }
             }
         }
@@ -170,7 +184,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 connectInternal(host, port)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                ui = ui.copy(busy = null, error = humanError(error))
+                ui = ui.copy(
+                    busy = null,
+                    error = humanError(error),
+                    needsCode = ui.pairingPort.isNotBlank() && looksLikePairingProblem(error)
+                )
             }
         }
     }
@@ -191,11 +209,12 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     fun pairAndConnect() {
         val host = ui.host.trim()
         val pairingPort = ui.pairingPort.toIntOrNull()
-        val connectPort = ui.port.toIntOrNull() ?: 5555
         val code = ui.code.trim()
 
         if (host.isBlank() || pairingPort == null) {
-            ui = ui.copy(error = "Enter the bike's IP and pairing port first.")
+            ui = ui.copy(
+                error = "Freewheel needs the bike's pairing address. Open the pairing dialog on the bike and scan again."
+            )
             return
         }
         if (code.length != 6) {
@@ -213,7 +232,17 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             ui = ui.copy(busy = "Pairing", error = null, notice = "Pairing with the bike…")
             try {
                 adb.pair(host, pairingPort, code)
-                ui = ui.copy(notice = "Paired. Opening the connection…")
+                // The bike moves to a new port once pairing lands; prefer the address it advertises.
+                val connectPort = ui.endpoints
+                    .firstOrNull { it.host == host && it.kind == EndpointKind.CONNECT }
+                    ?.port
+                    ?: ui.port.toIntOrNull()
+                    ?: 5555
+                ui = ui.copy(
+                    needsCode = false,
+                    code = "",
+                    notice = "Paired. Opening the connection…"
+                )
                 connectInternal(host, connectPort)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
@@ -256,7 +285,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             busy = null,
             notice = "Connected to ${info.model}.",
             selected = compatible.ifEmpty { setOf("grupetto") },
-            protectChoice = info.updatersPresent.map { it.packageId }.toSet()
+            protectChoice = info.updatersPresent.map { it.packageId }.toSet(),
+            coreChoice = info.corePresent.map { it.packageId }.toSet(),
+            needsCode = false
         )
 
         loadCatalog()
@@ -386,31 +417,58 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(protectChoice = next)
     }
 
+    fun toggleCore(packageId: String) {
+        val next = ui.coreChoice.toMutableSet()
+        if (!next.add(packageId)) next.remove(packageId)
+        ui = ui.copy(coreChoice = next)
+    }
+
     fun protect() {
         val client = kadb ?: run {
             ui = ui.copy(protectionMessage = "Reconnect to the bike first.")
             return
         }
-        if (ui.protectChoice.isEmpty()) {
-            ui = ui.copy(protectionMessage = "Choose at least one update service.")
+        val updaters = ui.protectChoice
+        val core = ui.coreChoice
+        if (updaters.isEmpty() && core.isEmpty()) {
+            ui = ui.copy(protectionMessage = "Choose at least one thing to turn off.")
             return
         }
 
         viewModelScope.launch {
             ui = ui.copy(busy = "Protecting", protectionMessage = null)
-            val disabled = mutableListOf<String>()
+            val disabledCore = mutableListOf<String>()
+            val disabledUpdaters = mutableListOf<String>()
             val failed = mutableListOf<String>()
-            for (packageId in ui.protectChoice) {
-                if (adb.disable(client, packageId)) disabled.add(packageId) else failed.add(packageId)
+
+            // The stock app goes first: with it still running the sensor service can
+            // hand its frames to Peloton instead of OpenRide or Grupetto.
+            for (packageId in core) {
+                if (adb.disable(client, packageId)) disabledCore.add(packageId) else failed.add(packageId)
             }
+            for (packageId in updaters) {
+                if (adb.disable(client, packageId)) disabledUpdaters.add(packageId) else failed.add(packageId)
+            }
+
+            val disabled = disabledCore + disabledUpdaters
             if (disabled.isNotEmpty()) prefs.rememberDisabled(disabled)
+
+            val done = buildList {
+                if (disabledCore.isNotEmpty()) add("Peloton's app is off; the numbers are free to go to your apps.")
+                if (disabledUpdaters.isNotEmpty()) {
+                    add("${disabledUpdaters.size} update ${if (disabledUpdaters.size == 1) "service" else "services"} paused.")
+                }
+            }.joinToString(" ")
+
             ui = ui.copy(
                 busy = null,
                 protectionDone = disabled.isNotEmpty(),
+                coreDone = disabledCore.isNotEmpty(),
                 protectionMessage = when {
-                    failed.isNotEmpty() -> "Could not disable: ${failed.joinToString()}"
+                    failed.isNotEmpty() && disabled.isEmpty() -> "Could not turn off: ${failed.joinToString()}"
+                    failed.isNotEmpty() -> "$done Could not turn off: ${failed.joinToString()}"
                     disabled.isEmpty() -> "Nothing was changed."
-                    else -> "${disabled.size} update ${if (disabled.size == 1) "service" else "services"} disabled."
+                    else -> done
                 }
             )
         }
@@ -440,9 +498,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 restoring = false,
                 restored = true,
                 protectionDone = false,
+                coreDone = false,
                 protectChoice = emptySet(),
+                coreChoice = emptySet(),
                 restoreMessage = if (failures.isEmpty()) {
-                    "Restored. Update services are back on and Freewheel's apps are removed."
+                    "Restored. Peloton's app and update services are back on, and Freewheel's apps are removed."
                 } else {
                     "Partly restored. Could not change: ${failures.joinToString()}"
                 }
@@ -484,6 +544,14 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         scanJob?.cancel()
         scanJob = null
         ui = ui.copy(scanning = false)
+    }
+
+    /** A failed connection that a pairing code would fix, rather than a wrong address. */
+    private fun looksLikePairingProblem(error: Throwable): Boolean {
+        val message = (error.message ?: "") + " " + error.javaClass.simpleName
+        return listOf("auth", "pair", "tls", "unauthorized", "key").any {
+            message.contains(it, ignoreCase = true)
+        }
     }
 
     private fun humanError(error: Throwable): String {

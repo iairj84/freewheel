@@ -69,6 +69,13 @@ val UPDATERS = listOf(
     UpdaterPackage("com.onepeloton.fwupdateservice", "Firmware update service")
 )
 
+// The stock Peloton app. On most bikes it keeps the sensor stream and draws a
+// full-screen overlay, which is why OpenRide and Grupetto read zero until it is off.
+val PELOTON_CORE = listOf(
+    UpdaterPackage("com.peloton.activity", "Peloton app"),
+    UpdaterPackage("com.peloton.main", "Peloton app (older build)")
+)
+
 val CORE_IDS = setOf("openride", "grupetto")
 
 fun appById(id: String): CatalogApp? = APPS.firstOrNull { it.id == id }

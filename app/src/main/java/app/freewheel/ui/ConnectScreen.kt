@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.freewheel.data.BikeInfo
 import app.freewheel.data.Endpoint
 import app.freewheel.data.EndpointKind
 import app.freewheel.data.Screen
@@ -51,7 +50,7 @@ fun ConnectScreen(vm: FreewheelViewModel) {
         subtitle = if (ui.connected) {
             "This is what Freewheel sees. Nothing has been changed yet."
         } else {
-            "Same Wi-Fi, screen awake. Android 11 bikes can pair with a six-digit code."
+            "Same Wi-Fi, screen awake. Tap the bike you find — most bikes need nothing typed at all."
         },
         connected = ui.connected,
         status = statusText(ui),
@@ -109,6 +108,7 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (info.has("dev.digitalducktape.openride.real")) Pill("OpenRide", Moss)
         if (info.has("com.spop.poverlay")) Pill("Grupetto", Moss)
+        if (info.corePresent.isNotEmpty()) Pill("Peloton app present", Orange)
         if (info.updatersPresent.isNotEmpty()) Pill("Updater present", Amber)
     }
 
@@ -116,7 +116,7 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
     SectionLabel("What happens next")
     Spacer(Modifier.height(6.dp))
     Text(
-        "Pick apps, send them over Wi-Fi, then decide whether to pause Peloton's update services. You can undo both from the last screen.",
+        "Pick apps, send them over Wi-Fi, then decide whether to turn off Peloton's own app and update services. You can undo both from the last screen.",
         style = MaterialTheme.typography.bodyLarge
     )
 
@@ -156,7 +156,7 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "Freewheel listens for Android debugging and checks every address on this Wi-Fi.",
+            "Freewheel listens for Android debugging and checks every address on this Wi-Fi. Tap what it finds — the address and port look after themselves.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
@@ -182,88 +182,52 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         SectionLabel("Found on this network")
         Spacer(Modifier.height(6.dp))
         ui.endpoints.forEach { endpoint ->
-            EndpointRow(endpoint, onClick = { vm.useEndpoint(endpoint) })
+            EndpointRow(endpoint, onClick = { vm.connectEndpoint(endpoint) })
             Spacer(Modifier.height(6.dp))
         }
     }
 
+    if (ui.needsCode) {
+        Spacer(Modifier.height(12.dp))
+        PairingPanel(ui, vm)
+    }
+
     Spacer(Modifier.height(18.dp))
-    SectionLabel("Manual connection")
+    SectionLabel("By address")
     Spacer(Modifier.height(5.dp))
     Text(
-        "Both ports are on the bike's Wireless debugging screen. Pairing port lives in the pairing dialog; the connection port is on the main screen.",
+        "Only if the scan finds nothing. The port stays at 5555 unless the bike advertised another one.",
         style = MaterialTheme.typography.bodyMedium
     )
     Spacer(Modifier.height(12.dp))
 
-    Field(
-        label = "Bike IP address",
-        value = ui.host,
-        onValueChange = vm::updateHost,
-        placeholder = "192.168.1.42",
-        keyboardType = KeyboardType.Decimal
-    )
-    Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(
-            label = "Connection port",
+            label = "Bike IP address",
+            value = ui.host,
+            onValueChange = vm::updateHost,
+            placeholder = "192.168.1.42",
+            keyboardType = KeyboardType.Decimal,
+            modifier = Modifier.weight(2f)
+        )
+        Field(
+            label = "Port",
             value = ui.port,
             onValueChange = vm::updatePort,
             placeholder = "5555",
             keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f)
         )
-        Field(
-            label = "Pairing port",
-            value = ui.pairingPort,
-            onValueChange = vm::updatePairingPort,
-            placeholder = "37xxx",
-            keyboardType = KeyboardType.Number,
-            modifier = Modifier.weight(1f)
-        )
     }
-    Spacer(Modifier.height(10.dp))
-    Field(
-        label = "Six-digit pairing code",
-        value = ui.code,
-        onValueChange = vm::updateCode,
-        placeholder = "000000",
-        keyboardType = KeyboardType.NumberPassword
-    )
 
     Spacer(Modifier.height(14.dp))
     PrimaryButton(
-        text = "Pair and connect",
-        onClick = vm::pairAndConnect,
-        enabled = !busy &&
-            ui.host.isNotBlank() &&
-            ui.pairingPort.isNotBlank() &&
-            ui.code.length == 6,
-        busy = ui.busy == "Pairing",
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(
+        text = "Connect",
         onClick = vm::connect,
         enabled = !busy && ui.host.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(2.dp),
-        border = BorderStroke(1.dp, LineDark),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
-    ) {
-        if (ui.busy == "Connecting") {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 1.5.dp,
-                color = Ink
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            "CONNECT WITHOUT PAIRING",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-        )
-    }
+        busy = ui.busy == "Connecting",
+        modifier = Modifier.fillMaxWidth()
+    )
 
     if (ui.savedBike != null) {
         Spacer(Modifier.height(18.dp))
@@ -294,11 +258,53 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
 
     Spacer(Modifier.height(18.dp))
     Panel(borderColor = Line) {
-        SectionLabel("On the bike screen")
+        SectionLabel("Why a code sometimes appears")
         Spacer(Modifier.height(5.dp))
         Text(
-            "Android will ask “Allow USB debugging?”. Tick “Always allow” and tap Allow. If nothing appears, wake the bike and try again — the dialog hides behind the screen.",
+            "Turning on debugging on the bike is usually enough: Freewheel connects and Android shows an “Allow USB debugging?” dialog on the bike — tick “Always allow” and tap Allow. That dialog is the only approval most bikes need.",
             style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Newer bikes on Android 11 use Apple-style wireless debugging instead, which swaps one dialog for one six-digit code, valid for a few minutes. Freewheel finds the bike's pairing address by itself, so the code is the only thing left to type — and only while that dialog is open.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
+    val busy = ui.busy != null
+
+    Panel(
+        borderColor = Orange.copy(alpha = 0.45f),
+        background = Color(0xFFFBF1DF)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Pairing code", Orange)
+            Spacer(Modifier.weight(1f))
+            if (ui.pairingPort.isNotBlank()) Pill("Port ${ui.pairingPort}", Orange)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "The bike's pairing address is already filled in. Type the six digits from the dialog on the bike's screen.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        Field(
+            label = "Six-digit code",
+            value = ui.code,
+            onValueChange = vm::updateCode,
+            placeholder = "000000",
+            keyboardType = KeyboardType.NumberPassword
+        )
+        Spacer(Modifier.height(10.dp))
+        PrimaryButton(
+            text = "Pair and connect",
+            onClick = vm::pairAndConnect,
+            enabled = !busy && ui.code.length == 6,
+            busy = ui.busy == "Pairing",
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -323,7 +329,7 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (pairing) "Pairing dialog" else "Debug connection",
+                if (pairing) "Waiting for a code" else "Debug connection",
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Medium,
                     color = Ink
@@ -343,7 +349,7 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
         Pill(if (pairing) "Pair" else "ADB", if (pairing) Orange else Moss)
         Spacer(Modifier.width(8.dp))
         Text(
-            "USE →",
+            if (pairing) "PAIR →" else "CONNECT →",
             style = MaterialTheme.typography.labelSmall.copy(
                 color = Ink,
                 fontWeight = FontWeight.Bold

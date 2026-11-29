@@ -80,6 +80,9 @@ data class BikeInfo(
 
     val updatersPresent: List<UpdaterPackage>
         get() = UPDATERS.filter { installed.contains(it.packageId) }
+
+    val corePresent: List<UpdaterPackage>
+        get() = PELOTON_CORE.filter { installed.contains(it.packageId) }
 }
 
 data class CatalogApp(
@@ -138,6 +141,7 @@ data class UiState(
     val port: String = "5555",
     val pairingPort: String = "",
     val code: String = "",
+    val needsCode: Boolean = false,
     val scanning: Boolean = false,
     val endpoints: List<Endpoint> = emptyList(),
     val busy: String? = null,
@@ -151,6 +155,8 @@ data class UiState(
     val selected: Set<String> = setOf("openride", "grupetto"),
     val install: InstallUi = InstallUi(),
     val protectChoice: Set<String> = emptySet(),
+    val coreChoice: Set<String> = emptySet(),
+    val coreDone: Boolean = false,
     val protectionDone: Boolean = false,
     val protectionMessage: String? = null,
     val restoring: Boolean = false,

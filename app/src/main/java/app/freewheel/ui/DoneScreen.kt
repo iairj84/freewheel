@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -93,20 +94,44 @@ fun DoneScreen(vm: FreewheelViewModel) {
         Text("Keep it yours.", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Peloton's update services can replace or remove what you just installed. Pausing them is optional, reversible, and only touches the packages below.",
+            "Two things stand between you and a bike that runs your apps: Peloton's own app, which holds the sensors and the screen, and its update services, which can replace what you just installed. Both are optional, reversible, and touch only the packages below.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
 
+        val core = ui.bikeInfo?.corePresent.orEmpty()
         val updaters = ui.bikeInfo?.updatersPresent.orEmpty()
-        if (updaters.isEmpty()) {
-            Panel {
+
+        if (core.isNotEmpty()) {
+            Panel(
+                borderColor = Orange.copy(alpha = 0.45f),
+                background = Color(0xFFFBF1DF)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel("For live numbers", Orange)
+                    Spacer(Modifier.weight(1f))
+                    Pill("Do this one", Orange)
+                }
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    "No known Peloton updater packages were found. There is nothing to pause on this bike.",
+                    "On most bikes Peloton's app keeps the sensor stream to itself, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers. Do this only after OpenRide is your home screen — otherwise the bike boots to an empty screen.",
                     style = MaterialTheme.typography.bodyMedium
                 )
+                Spacer(Modifier.height(8.dp))
+                core.forEach { app ->
+                    CheckRow(
+                        checked = app.packageId in ui.coreChoice,
+                        onToggle = { vm.toggleCore(app.packageId) },
+                        title = app.label,
+                        subtitle = app.packageId,
+                        trailing = if (ui.coreDone) "OFF" else null
+                    )
+                }
             }
-        } else {
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (updaters.isNotEmpty()) {
             Panel {
                 updaters.forEach { updater ->
                     CheckRow(
@@ -119,20 +144,31 @@ fun DoneScreen(vm: FreewheelViewModel) {
                 }
             }
             Spacer(Modifier.height(10.dp))
+        }
+
+        if (core.isEmpty() && updaters.isEmpty()) {
+            Panel {
+                Text(
+                    "No known Peloton packages were found. There is nothing to turn off on this bike.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        } else {
+            val chosen = ui.coreChoice.size + ui.protectChoice.size
             PrimaryButton(
                 text = if (ui.protectionDone) {
-                    "Update services paused"
+                    "Changes applied"
                 } else {
-                    "Pause ${ui.protectChoice.size} update ${if (ui.protectChoice.size == 1) "service" else "services"}"
+                    "Turn off $chosen selected"
                 },
                 onClick = vm::protect,
-                enabled = ui.protectChoice.isNotEmpty() && !ui.protectionDone && !ui.restoring,
+                enabled = chosen > 0 && !ui.protectionDone && !ui.restoring,
                 busy = ui.busy == "Protecting",
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(7.dp))
             Text(
-                "A paused updater may also pause firmware updates and Peloton's own app updates. Restore turns it back on.",
+                "Paused updaters can also stop firmware updates. A disabled Peloton app comes back the moment you restore.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -149,7 +185,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
         Text("A way back.", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Restore re-enables every update service Freewheel paused and uninstalls every app Freewheel installed. Your settings and Peloton's own software are left alone.",
+            "Restore re-enables Peloton's app and every update service Freewheel turned off, and uninstalls every app Freewheel installed. Your settings and Peloton's own software are left in place.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
