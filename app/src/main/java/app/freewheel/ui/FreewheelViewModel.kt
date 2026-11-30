@@ -920,6 +920,17 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
      * only when the bike already starts somewhere else. A bike that boots into Peloton's
      * app keeps it, and the last screen says so in one line instead of a warning wall.
      */
+    /**
+     * The apps screen's only decision is which apps. Everything after that — install,
+     * updates paused, Peloton's app when it is safe — runs as it does from the one tap.
+     */
+    fun installChosen() {
+        if (ui.install.running || ui.busy != null) return
+        if (ui.catalogLoading) return
+        autoSetup = true
+        startInstall()
+    }
+
     /** "Finish anyway", after an app the rider can live without.
      */
     fun continueAfterSkips() {

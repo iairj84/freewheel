@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,28 +31,36 @@ import app.freewheel.data.CatalogApp
 import app.freewheel.data.ResolvedApp
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
-import java.util.Locale
 
+/**
+ * Choosing apps is the one decision Freewheel asks for, so this screen holds nothing
+ * else: no versions, no sizes, no Android numbers, no switches. The button installs the
+ * ticked apps and then does the rest of the setup by itself.
+ */
 @Composable
 fun AppsScreen(vm: FreewheelViewModel) {
     val ui = vm.ui
     val sdk = ui.bikeInfo?.sdk ?: 0
     val chosen = ui.catalog.count { resolved ->
-        resolved.app.id in ui.selected && sdk >= resolved.app.minSdk
+        resolved.app.id in ui.selected && fits(resolved.app, sdk)
     }
 
     ManualScaffold(
         step = Screen.APPS,
-        title = "Pack the bike",
-        accent = "with good things.",
-        subtitle = "These are the community's own releases. Freewheel checks GitHub for the newest build before it downloads.",
+        title = "Pick your",
+        accent = "apps.",
+        subtitle = "Tick what you want on the bike. Freewheel puts it there and handles everything else.",
         connected = ui.connected,
         status = statusText(ui),
         onBack = vm::back,
-        nextLabel = if (chosen == 0) "Install apps" else "Install $chosen ${if (chosen == 1) "app" else "apps"}",
+        nextLabel = when {
+            chosen == 0 -> "Tick one first"
+            chosen == 1 -> "Set up with 1 app"
+            else -> "Set up with $chosen apps"
+        },
         nextEnabled = chosen > 0 && !ui.catalogLoading,
         busy = false,
-        onNext = vm::startInstall
+        onNext = vm::installChosen
     ) {
         if (ui.catalogLoading) {
             Row(
@@ -67,7 +74,7 @@ fun AppsScreen(vm: FreewheelViewModel) {
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Checking the latest releases…",
+                    "Checking the newest versions…",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -86,23 +93,17 @@ fun AppsScreen(vm: FreewheelViewModel) {
         }
 
         if (sdk in 1..28) {
-            Panel(borderColor = Amber.copy(alpha = 0.5f), background = Color(0xFFFBF1DF)) {
-                SectionLabel("Older Android", Amber)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "OpenRide needs Android 10 or newer, so it will be skipped on this bike. Grupetto still works, and the optional apps have older builds.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "This bike is a little old for OpenRide. Grupetto still works, and the rest are here if you want them.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(10.dp))
         }
-
-        SectionLabel("Choose what goes on")
-        Spacer(Modifier.height(7.dp))
 
         ui.catalog.forEach { resolved ->
             val app = resolved.app
-            val compatible = sdk == 0 || sdk >= app.minSdk
+            val compatible = fits(app, sdk)
             AppCard(
                 resolved = resolved,
                 checked = app.id in ui.selected,
@@ -116,7 +117,7 @@ fun AppsScreen(vm: FreewheelViewModel) {
         if (ui.catalog.isEmpty() && !ui.catalogLoading && ui.catalogError == null) {
             Panel {
                 Text(
-                    "The catalog is empty. Reconnect to the bike and try again.",
+                    "No apps to show yet. Go back and connect to the bike.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -126,16 +127,14 @@ fun AppsScreen(vm: FreewheelViewModel) {
         HorizontalDivider(color = Line)
         Spacer(Modifier.height(12.dp))
 
-        val selectedApps = ui.catalog.filter { it.app.id in ui.selected }
-        val total = selectedApps.sumOf { it.sizeBytes ?: 0L }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${selectedApps.size} selected",
+                    if (chosen == 1) "1 app" else "$chosen apps",
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp)
                 )
                 Text(
-                    if (total > 0) "About ${formatBytes(total)} to download" else "Sizes are checked at download time",
+                    "Added to whatever is already on the bike",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -145,7 +144,7 @@ fun AppsScreen(vm: FreewheelViewModel) {
         Spacer(Modifier.height(6.dp))
         TextButton(onClick = { vm.go(Screen.DONE) }, modifier = Modifier.fillMaxWidth()) {
             Text(
-                "SKIP INSTALLING — GO TO CUSTOMIZE",
+                "SKIP FOR NOW",
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = Ink,
                     fontWeight = FontWeight.Bold
@@ -154,16 +153,14 @@ fun AppsScreen(vm: FreewheelViewModel) {
         }
 
         Spacer(Modifier.height(6.dp))
-        Panel {
-            SectionLabel("What Freewheel will do")
-            Spacer(Modifier.height(5.dp))
-            Text(
-                "Download each APK to this phone, then hand it to the bike with adb. It grants Grupetto overlay permission so the numbers can float over other apps. Nothing is rooted.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+        Text(
+            "Freewheel downloads each app and puts it on the bike for you, then pauses Peloton's update services so a firmware update cannot undo it.",
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
+
+private fun fits(app: CatalogApp, sdk: Int): Boolean = sdk == 0 || sdk >= app.minSdk
 
 @Composable
 private fun AppCard(
@@ -174,16 +171,11 @@ private fun AppCard(
     onToggle: () -> Unit
 ) {
     val app = resolved.app
-    val border = when {
-        !compatible -> Line
-        checked -> Ink
-        else -> Line
-    }
 
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, border, RoundedCornerShape(2.dp))
+            .border(1.dp, if (checked && compatible) Ink else Line, RoundedCornerShape(2.dp))
             .background(if (checked && compatible) Paper2 else Paper)
             .clickable(enabled = compatible, onClick = onToggle)
             .padding(14.dp)
@@ -211,13 +203,13 @@ private fun AppCard(
                         )
                     )
                     Spacer(Modifier.width(7.dp))
-                    if (app.core) Pill("Core", Orange)
+                    if (app.core && compatible) Pill("Recommended", Orange)
                     if (installed) {
                         Spacer(Modifier.width(5.dp))
                         Pill("On bike", Moss)
                     }
                 }
-                Spacer(Modifier.height(1.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     app.role.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
@@ -227,58 +219,12 @@ private fun AppCard(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    app.description,
+                    if (compatible) app.description else "Not for this bike: it needs a newer Android than the bike has.",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = if (compatible) InkSoft else Muted
                     )
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        resolved.version,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp
-                        )
-                    )
-                    if (resolved.sizeBytes != null) {
-                        Text(
-                            formatBytes(resolved.sizeBytes),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
-                        )
-                    }
-                    if (!compatible) {
-                        Text(
-                            "NEEDS ANDROID ${androidName(app.minSdk)}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Danger,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-                }
             }
         }
-    }
-}
-
-private fun androidName(sdk: Int): String = when {
-    sdk <= 26 -> "8"
-    sdk == 27 || sdk == 28 -> "9"
-    sdk == 29 -> "10"
-    sdk == 30 -> "11"
-    sdk == 31 || sdk == 32 -> "12"
-    sdk == 33 -> "13"
-    sdk >= 34 -> "14+"
-    else -> "$sdk"
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "unknown size"
-    val mb = bytes / 1024.0 / 1024.0
-    return if (mb >= 100) {
-        String.format(Locale.US, "%.0f MB", mb)
-    } else {
-        String.format(Locale.US, "%.1f MB", mb)
     }
 }

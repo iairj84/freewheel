@@ -173,7 +173,7 @@ fun InstallScreen(vm: FreewheelViewModel) {
                 SectionLabel("OpenRide is installed", Moss)
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "To make it the bike's home screen, open Android Settings → Apps → Default apps → Home app and pick OpenRide. Freewheel does not flip that switch for you.",
+                    "Open OpenRide on the bike and switch its Home screen option on (Profile → Device → Home screen). That is the one switch only OpenRide can flip for you.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
