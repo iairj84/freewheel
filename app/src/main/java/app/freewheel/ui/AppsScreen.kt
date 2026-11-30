@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freewheel.data.CatalogApp
+import app.freewheel.data.alreadyHasVersion
 import app.freewheel.data.ResolvedApp
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
@@ -49,7 +50,7 @@ fun AppsScreen(vm: FreewheelViewModel) {
         step = Screen.APPS,
         title = "Pick your",
         accent = "apps.",
-        subtitle = "Tick what you want on the bike. Freewheel puts it there and handles everything else.",
+        subtitle = "Tick what you want on the bike. An app marked “Update ready” is newer than the copy there, and starts ticked — so the button updates it.",
         connected = ui.connected,
         status = statusText(ui),
         onBack = vm::back,
@@ -104,11 +105,14 @@ fun AppsScreen(vm: FreewheelViewModel) {
         ui.catalog.forEach { resolved ->
             val app = resolved.app
             val compatible = fits(app, sdk)
+            val packageId = app.packageId ?: ""
+            val held = ui.bikeVersions[packageId]
             AppCard(
                 resolved = resolved,
                 checked = app.id in ui.selected,
                 compatible = compatible,
-                installed = ui.bikeInfo?.has(app.packageId ?: "") == true,
+                installed = ui.bikeInfo?.has(packageId) == true,
+                update = held != null && !alreadyHasVersion(held, resolved.version),
                 onToggle = { vm.toggleApp(app.id) }
             )
             Spacer(Modifier.height(8.dp))
@@ -168,6 +172,7 @@ private fun AppCard(
     checked: Boolean,
     compatible: Boolean,
     installed: Boolean,
+    update: Boolean,
     onToggle: () -> Unit
 ) {
     val app = resolved.app
@@ -206,7 +211,7 @@ private fun AppCard(
                     if (app.core && compatible) Pill("Recommended", Orange)
                     if (installed) {
                         Spacer(Modifier.width(5.dp))
-                        Pill("On bike", Moss)
+                        if (update) Pill("Update ready", Orange) else Pill("On bike", Moss)
                     }
                 }
                 Spacer(Modifier.height(2.dp))

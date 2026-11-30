@@ -20,6 +20,7 @@ import app.freewheel.BuildConfig
 import app.freewheel.data.APPS
 import app.freewheel.data.AdbRepository
 import app.freewheel.data.BikeChoice
+import app.freewheel.data.BikeInfo
 import app.freewheel.data.CatalogRepository
 import app.freewheel.data.Endpoint
 import app.freewheel.data.EndpointKind
@@ -31,6 +32,7 @@ import app.freewheel.data.NetworkScanner
 import app.freewheel.data.PlainPortResult
 import app.freewheel.data.Prefs
 import app.freewheel.data.ReplaceOffer
+import app.freewheel.data.ResolvedApp
 import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
@@ -584,6 +586,13 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val saved = SavedBike(host, port, info.model, info.build, System.currentTimeMillis())
         prefs.savedBike = saved
 
+        // Read what the bike holds, and how old it is, so the picker can say an update
+        // exists instead of leaving the rider to guess. One shell call per app; a
+        // package that is not there has no entry.
+        val versions = runCatching {
+            adb.installedVersions(client, APPS.mapNotNull { it.packageId })
+        }.getOrDefault(emptyMap())
+
         // A tick on an app the bike already holds would only send a build it has, so
         // those start unticked and the rider ticks one to replace it deliberately.
         val compatible = ui.selected.filter { id ->
@@ -596,6 +605,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             host = host,
             port = port.toString(),
             bikeInfo = info,
+            bikeVersions = versions,
             savedBike = saved,
             busy = null,
             notice = "Connected to ${info.model}.",
@@ -643,7 +653,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 val resolved = APPS.map { catalog.resolve(it) }
-                ui = ui.copy(catalog = resolved, catalogLoading = false)
+                ui = ui.copy(
+                    catalog = resolved,
+                    catalogLoading = false,
+                    // With the newest versions in hand the ticks mean something: an app
+                    // the bike is missing, or holds an older build of, starts ticked.
+                    selected = ui.bikeInfo?.let { info ->
+                        defaultSelection(resolved, info, ui.bikeVersions)
+                    } ?: ui.selected
+                )
                 if (pendingSetup) {
                     pendingSetup = false
                     setUpEverything()
@@ -676,6 +694,29 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val sdk = ui.bikeInfo?.sdk ?: return true
         return sdk >= app.minSdk
     }
+
+    /**
+     * The ticks this bike starts with: the recommended apps it can run that are missing
+     * or older than the newest release. A copy that is already current stays unticked,
+     * and an app whose version the bike would not report is left alone rather than
+     * guessed at.
+     */
+    private fun defaultSelection(
+        resolved: List<ResolvedApp>,
+        info: BikeInfo,
+        versions: Map<String, String>
+    ): Set<String> = resolved.filter { entry ->
+        val app = entry.app
+        val packageId = app.packageId
+        app.core && info.sdk >= app.minSdk && packageId != null &&
+            if (info.has(packageId)) {
+                versions[packageId]?.let { held ->
+                    !alreadyHasVersion(held, entry.version)
+                } ?: false
+            } else {
+                true
+            }
+    }.map { it.app.id }.toSet()
 
     fun startInstall() {
         if (ui.install.running) return
@@ -813,7 +854,10 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                             install = ui.install.copy(
                                 progress = (index + 1).toFloat() / total,
                                 stage = "${app.name} installed"
-                            )
+                            ),
+                            // The picker reads this: the app is current now, not old.
+                            bikeVersions = if (packageId == null) ui.bikeVersions
+                            else ui.bikeVersions + (packageId to resolved.version)
                         )
                     } catch (error: Throwable) {
                         if (error is CancellationException) throw error

@@ -256,6 +256,9 @@ data class UiState(
     val catalog: List<ResolvedApp> = emptyList(),
     val catalogLoading: Boolean = false,
     val catalogError: String? = null,
+    // What the bike says each app's version is, read once when connecting. A package the
+    // bike would not describe has no entry here, and nothing is assumed from that.
+    val bikeVersions: Map<String, String> = emptyMap(),
     val selected: Set<String> = setOf("openride", "grupetto"),
     val install: InstallUi = InstallUi(),
     val protectChoice: Set<String> = emptySet(),
