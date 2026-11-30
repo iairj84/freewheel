@@ -127,6 +127,29 @@ fun InstallScreen(vm: FreewheelViewModel) {
         if (failed) {
             MessageBanner(install.error ?: "The install stopped.", true)
             Spacer(Modifier.height(10.dp))
+
+            val offer = install.replaceWith
+            if (offer != null) {
+                Panel(
+                    borderColor = Amber.copy(alpha = 0.55f),
+                    background = Color(0xFFFBF1DF)
+                ) {
+                    SectionLabel("A different copy is on the bike", Amber)
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "${offer.name} is already installed from another source. Android will not replace an app signed by another key, so the old copy has to go first — and its own settings, profiles and history on the bike go with it. Everything else on the bike is untouched.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        text = "Remove it and install the new one",
+                        onClick = vm::replaceIncompatible,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             Text(
                 "Apps already installed stay on the bike. Freewheel will skip finished downloads and resend the rest.",
                 style = MaterialTheme.typography.bodyMedium

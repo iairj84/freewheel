@@ -57,6 +57,18 @@ class Prefs(context: Context) {
 
     fun disabled(): Set<String> = prefs.getStringSet("disabled", emptySet()).orEmpty()
 
+    /**
+     * The bike's “Verify apps over USB” value before Freewheel turned it off; null when
+     * this phone has never touched it, which is also what a finished Restore leaves.
+     */
+    var verifierBefore: String?
+        get() = prefs.getString("verifierBefore", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("verifierBefore") else putString("verifierBefore", value)
+            }.apply()
+        }
+
     fun clearJournal() {
         prefs.edit().remove("installed").remove("disabled").apply()
     }

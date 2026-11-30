@@ -30,6 +30,7 @@ import app.freewheel.data.InstallUi
 import app.freewheel.data.NetworkScanner
 import app.freewheel.data.PlainPortResult
 import app.freewheel.data.Prefs
+import app.freewheel.data.ReplaceOffer
 import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
@@ -656,70 +657,185 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch {
             val directory = File(getApplication<Application>().cacheDir, "apks").apply { mkdirs() }
+            val total = chosen.size
+            val failures = mutableListOf<String>()
             var completed = 0
+
             try {
-                for (resolved in chosen) {
-                    val app = resolved.app
-                    ui = ui.copy(install = ui.install.copy(stage = "Preparing ${app.name}"))
-                    log("${app.name} ${resolved.version}", app.id)
-
-                    val apk = catalog.download(resolved, directory) { fraction ->
-                        val overall = (completed + fraction * 0.7f) / chosen.size
-                        ui = ui.copy(
-                            install = ui.install.copy(
-                                progress = overall.coerceIn(0f, 0.99f),
-                                stage = "Downloading ${app.name}"
-                            )
+                // OpenPelo's setup turns “Verify apps over USB” off before installing, because
+                // on some bikes that verifier refuses every sideload. The read-back decides
+                // whether this bike actually allowed it.
+                val bike = ensureClient()
+                runCatching { adb.allowAdbInstalls(bike) }.getOrNull()?.let { verifier ->
+                    when {
+                        verifier.changed -> {
+                            // "null" is Android's word for unset, and Restore puts it back that way.
+                            if (verifier.before.isNotBlank()) {
+                                prefs.verifierBefore = verifier.before
+                            }
+                            log("Signature checks for cable installs are off.", null, EventLevel.OK)
+                        }
+                        verifier.off ->
+                            log("Signature checks for cable installs were already off.", null)
+                        else -> log(
+                            "The bike would not turn “Verify apps over USB” off, so a build it has already checked may still be refused.",
+                            null,
+                            EventLevel.ERROR
                         )
                     }
-
-                    ui = ui.copy(install = ui.install.copy(stage = "Installing ${app.name}"))
-                    log("Sending ${app.name} to the bike…", app.id)
-
-                    val client = ensureClient()
-                    adb.install(client, apk)
-
-                    // "No exception" is not the same as "it is on the bike".
-                    val packageId = app.packageId
-                    if (packageId != null && !adb.isInstalled(client, packageId)) {
-                        throw IOException(
-                            "${app.name} was sent, but Android does not list $packageId. " +
-                                "The bike probably rejected the build — wrong processor or a different signing key."
-                        )
-                    }
-
-                    packageId?.let { prefs.rememberInstalled(it, app.name) }
-                    if (app.id == "grupetto") adb.grantOverlay(client)
-
-                    completed += 1
-                    log(
-                        "${app.name} installed.",
-                        app.id,
-                        EventLevel.OK
-                    )
-                    ui = ui.copy(
-                        install = ui.install.copy(
-                            progress = completed.toFloat() / chosen.size,
-                            stage = "${app.name} installed"
-                        )
-                    )
                 }
 
+                chosen.forEachIndexed { index, resolved ->
+                    val app = resolved.app
+                    try {
+                        ui = ui.copy(install = ui.install.copy(stage = "Preparing ${app.name}"))
+                        log("${app.name} ${resolved.version}", app.id)
+
+                        val apk = catalog.download(resolved, directory) { fraction ->
+                            val overall = (index + fraction * 0.7f) / total
+                            ui = ui.copy(
+                                install = ui.install.copy(
+                                    progress = overall.coerceIn(0f, 0.99f),
+                                    stage = "Downloading ${app.name}"
+                                )
+                            )
+                        }
+
+                        ui = ui.copy(install = ui.install.copy(stage = "Installing ${app.name}"))
+                        log("Sending ${app.name} to the bike…", app.id)
+
+                        val client = try {
+                            ensureClient()
+                        } catch (error: Throwable) {
+                            if (error is CancellationException) throw error
+                            throw InstallAborted(error)
+                        }
+                        adb.install(client, apk)
+
+                        // "No exception" is not the same as "it is on the bike".
+                        val packageId = app.packageId
+                        if (packageId != null && !adb.isInstalled(client, packageId)) {
+                            throw IOException(
+                                "${app.name} was sent, but Android does not list $packageId. " +
+                                    "The bike probably rejected the build — wrong processor or a different signing key."
+                            )
+                        }
+
+                        packageId?.let { prefs.rememberInstalled(it, app.name) }
+                        if (app.id == "grupetto") adb.grantOverlay(client)
+
+                        completed += 1
+                        log("${app.name} installed.", app.id, EventLevel.OK)
+                        ui = ui.copy(
+                            install = ui.install.copy(
+                                progress = (index + 1).toFloat() / total,
+                                stage = "${app.name} installed"
+                            )
+                        )
+                    } catch (error: Throwable) {
+                        if (error is CancellationException) throw error
+                        // A lost connection is not one app's problem: the rest cannot run either.
+                        if (error is InstallAborted) throw error
+
+                        val message = humanInstallError(error)
+                        failures += "${app.name}: $message"
+                        log("${app.name} was skipped. $message", app.id, EventLevel.ERROR)
+                        // A bike holding an older copy from another source is a choice to
+                        // offer, not a batch to abandon.
+                        val packageId = app.packageId
+                        if (packageId != null && isSignatureMismatch(error)) {
+                            ui = ui.copy(
+                                install = ui.install.copy(
+                                    replaceWith = ReplaceOffer(app.id, app.name, packageId)
+                                )
+                            )
+                        }
+                        ui = ui.copy(
+                            install = ui.install.copy(progress = (index + 1).toFloat() / total)
+                        )
+                    }
+                }
+
+                val summary = when {
+                    failures.isEmpty() -> null
+                    completed == 0 -> "Nothing installed. ${failures.joinToString(" ")}"
+                    else -> "$completed of $total installed; the rest were skipped. ${failures.joinToString(" ")}"
+                }
                 ui = ui.copy(
                     install = ui.install.copy(
                         running = false,
-                        done = true,
+                        done = failures.isEmpty(),
                         progress = 1f,
-                        stage = "All done"
+                        stage = when {
+                            failures.isEmpty() -> "All done"
+                            completed == 0 -> "Stopped"
+                            else -> "$completed of $total installed"
+                        },
+                        error = summary
                     )
                 )
-                log("Everything is on the bike.", null, EventLevel.OK)
+                if (summary == null) {
+                    log("Everything is on the bike.", null, EventLevel.OK)
+                } else {
+                    log(summary, null, EventLevel.ERROR)
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val message = humanInstallError(error)
                 log(message, null, EventLevel.ERROR)
                 ui = ui.copy(
                     install = ui.install.copy(running = false, error = message, stage = "Stopped")
+                )
+            }
+        }
+    }
+
+    /**
+     * The bike refuses a build signed by another key, and no retry changes that: the old
+     * copy has to go. It takes the app's own data on the bike with it, which is why this
+     * is a button with its own warning rather than something the install run does alone.
+     */
+    fun replaceIncompatible() {
+        val offer = ui.install.replaceWith ?: return
+        if (ui.install.running) return
+        if (offer.packageId.isBlank()) {
+            ui = ui.copy(
+                install = ui.install.copy(error = "${offer.name} has no package name, so nothing can be removed.")
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            ui = ui.copy(
+                install = ui.install.copy(
+                    running = true,
+                    error = null,
+                    replaceWith = null,
+                    stage = "Removing the old ${offer.name}"
+                )
+            )
+            log("Removing the old ${offer.name} from the bike…", offer.appId)
+            try {
+                val client = ensureClient()
+                adb.uninstall(client, offer.packageId)
+                log(
+                    "The old ${offer.name} is gone. Installing the new build.",
+                    offer.appId,
+                    EventLevel.OK
+                )
+                ui = ui.copy(install = ui.install.copy(running = false))
+                startInstall()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val message = humanInstallError(error)
+                log(message, null, EventLevel.ERROR)
+                ui = ui.copy(
+                    install = ui.install.copy(
+                        running = false,
+                        error = message,
+                        stage = "Stopped",
+                        replaceWith = offer
+                    )
                 )
             }
         }
@@ -877,6 +993,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     .onFailure { failures.add(name) }
             }
 
+            // The verifier toggle is a bike setting Freewheel changed, so it goes back too.
+            val verifierBefore = prefs.verifierBefore
+            var verifierRestored = false
+            if (verifierBefore != null) {
+                verifierRestored = runCatching { adb.restoreVerifier(client, verifierBefore) }
+                    .getOrDefault(false)
+                if (verifierRestored) prefs.verifierBefore = null else failures.add("Verify apps over USB")
+            }
+
             prefs.clearJournal()
             ui = ui.copy(
                 restoring = false,
@@ -886,7 +1011,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 protectChoice = emptySet(),
                 coreChoice = emptySet(),
                 restoreMessage = if (failures.isEmpty()) {
-                    "Restored. Peloton's app and update services are back on, and Freewheel's apps are removed."
+                    "Restored. Peloton's app and update services are back on, and Freewheel's apps are removed." +
+                        if (verifierRestored) " Its signature-check setting is back the way it was." else ""
                 } else {
                     "Partly restored. Could not change: ${failures.joinToString()}"
                 }
@@ -1144,11 +1270,28 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** The bike holds a copy signed by someone else — an uninstall, not a retry, is the fix. */
+    private fun isSignatureMismatch(error: Throwable): Boolean {
+        val text = (error.message ?: "") + " " + error.javaClass.simpleName
+        return listOf(
+            "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
+            "INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES",
+            "signatures do not match",
+            "signature mismatch",
+            "keys mismatch"
+        ).any { text.contains(it, ignoreCase = true) }
+    }
+
     private fun humanInstallError(error: Throwable): String {
         val message = error.message ?: error.javaClass.simpleName
         return when {
-            message.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", true) ->
-                "An older copy signed with a different key is already on the bike. Uninstall it first."
+            isSignatureMismatch(error) ->
+                "Android will not replace an app that is already on the bike from another source, because the signing keys differ. Removing the old copy is the way past it — and it takes that app's own data, profiles and history with it."
+            message.contains("INSTALL_FAILED_VERIFICATION_FAILURE", true) ||
+                message.contains("verification fail", true) ->
+                "The bike's package verifier refused this install. Freewheel asks the bike to turn “Verify apps over USB” off before a batch; when the firmware will not allow that, a fixed verifier can keep refusing every build."
+            message.contains("DELETE_FAILED_INTERNAL_ERROR", true) ->
+                "Android would not remove the old copy. A broken or system-installed package can do that, and in the reported cases only a factory reset got past it."
             message.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE", true) ->
                 "The bike is out of storage. Remove an app and try again."
             message.contains("INSTALL_FAILED_NO_MATCHING_ABIS", true) ->
@@ -1172,3 +1315,7 @@ private const val ACTION_USB_PERMISSION = "app.freewheel.USB_PERMISSION"
 
 /** The plain adb port: an on-bike Allow tap, never a pairing code. */
 private const val CLASSIC_PORT = 5555
+
+/** The bike stopped answering, so the rest of the batch cannot run either. */
+private class InstallAborted(cause: Throwable) :
+    IOException(cause.message ?: "The bike stopped answering.", cause)

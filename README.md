@@ -28,7 +28,11 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   pairing panel points at the cable step for riders who would rather switch 5555
   on once than type a code.
 - **Installs apps.** Downloads each release to the phone and hands it to the
-  bike, verifying with `pm path` that it actually landed. Catalog: OpenRide,
+  bike, verifying with `pm path` that it actually landed. Before a batch it turns
+  the bike's “Verify apps over USB” check off and reads the setting back, because
+  on some bikes that verifier refuses every sideload; a build refused because an
+  older copy is signed with another key is offered as remove-and-reinstall, and a
+  single app that fails no longer stops the rest of the batch. Catalog: OpenRide,
   Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store, Lawnchair.
 - **Turns Peloton's app off, safely.** The stock member app holds the sensor
   stream, so OpenRide and Grupetto read zero while it runs. Freewheel refuses to

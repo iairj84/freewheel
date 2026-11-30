@@ -186,7 +186,27 @@ data class InstallUi(
     val stage: String = "",
     val events: List<InstallEvent> = emptyList(),
     val done: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    // Set when the bike holds an app signed by another key: removing that copy is the
+    // only way past it, so it is offered rather than buried in the log.
+    val replaceWith: ReplaceOffer? = null
+)
+
+data class ReplaceOffer(
+    val appId: String,
+    val name: String,
+    val packageId: String
+)
+
+/**
+ * The bike's “Verify apps over USB” setting after Freewheel asked for it to be off.
+ * `off` is the read-back, not the write: the setting can be locked by the firmware.
+ */
+data class VerifierResult(
+    val off: Boolean,
+    val before: String = "",
+    val changed: Boolean = false,
+    val detail: String = ""
 )
 
 data class UpdateUi(

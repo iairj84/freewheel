@@ -126,6 +126,47 @@ class AdbRepository {
         }
     }
 
+    /**
+     * Turns “Verify apps over USB” off before a batch, the way OpenPelo's setup does.
+     * On some bikes that verifier refuses every sideload ("keys mismatch, install
+     * denied"), and the toggle can be locked, so the read-back is the real answer.
+     */
+    suspend fun allowAdbInstalls(kadb: Kadb): VerifierResult = withContext(Dispatchers.IO) {
+        val before = runCatching {
+            kadb.shell("settings get global verifier_verify_adb_installs").output.trim()
+        }.getOrDefault("")
+
+        if (before == "0") return@withContext VerifierResult(off = true, before = before)
+
+        val write = runCatching { kadb.shell("settings put global verifier_verify_adb_installs 0") }
+        val after = runCatching {
+            kadb.shell("settings get global verifier_verify_adb_installs").output.trim()
+        }.getOrDefault("")
+
+        VerifierResult(
+            off = after == "0",
+            before = before,
+            changed = after == "0",
+            detail = write.getOrNull()?.output?.trim().orEmpty()
+        )
+    }
+
+    /** Puts the bike's verifier setting back, so Restore leaves nothing behind. */
+    suspend fun restoreVerifier(kadb: Kadb, before: String): Boolean = withContext(Dispatchers.IO) {
+        val unset = before.isBlank() || before == "null"
+        kadb.shell(
+            if (unset) {
+                "settings delete global verifier_verify_adb_installs"
+            } else {
+                "settings put global verifier_verify_adb_installs $before"
+            }
+        )
+        val now = runCatching {
+            kadb.shell("settings get global verifier_verify_adb_installs").output.trim()
+        }.getOrDefault("")
+        now == if (unset) "null" else before
+    }
+
     suspend fun install(kadb: Kadb, apk: File) = withContext(Dispatchers.IO) {
         kadb.install(apk, "-r", "-g")
     }
