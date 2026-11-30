@@ -150,6 +150,20 @@ fun InstallScreen(vm: FreewheelViewModel) {
                 Spacer(Modifier.height(10.dp))
             }
 
+            if (install.skipped.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "${install.skipped.joinToString(" and ")} did not go on. Everything else did, and this last screen will show exactly what is on the bike.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = "Finish without ${install.skipped.joinToString(" and ")}",
+                    onClick = vm::continueAfterSkips,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 "Apps already installed stay on the bike. Freewheel will skip finished downloads and resend the rest.",
                 style = MaterialTheme.typography.bodyMedium

@@ -1,14 +1,18 @@
 package app.freewheel.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -29,294 +33,181 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freewheel.data.Screen
-import app.freewheel.data.UiState
 
+/**
+ * The result page, not a control panel. After a setup the rider needs to know three
+ * things — what went on, whether Peloton's app is out of the way, and how to undo it —
+ * so those are the whole screen. Switches and package lists are gone; the apps screen is
+ * still one tap away for anyone who wants to choose more.
+ */
 @Composable
 fun DoneScreen(vm: FreewheelViewModel) {
     val ui = vm.ui
-    var confirmRestore by remember { mutableStateOf(false) }
+    var confirmUndo by remember { mutableStateOf(false) }
+    val info = ui.bikeInfo
+    val updatesPaused = ui.protectionDone
+    val appOff = ui.coreDone
+    val updatersPresent = info?.updatersPresent.orEmpty()
 
     ManualScaffold(
         step = Screen.DONE,
         title = "You're",
         accent = "free.",
-        subtitle = "Whatever you installed is on the bike. These switches are yours to set, with or without apps.",
+        subtitle = if (appOff) {
+            "The bike is set up and Peloton's own app is out of the way. This is the page to come back to."
+        } else {
+            "The apps are on the bike. Anything Freewheel did can be undone from here."
+        },
         connected = ui.connected,
         status = statusText(ui),
         onBack = vm::back,
-        nextLabel = "Back to apps",
+        nextLabel = "Open OpenRide",
         nextEnabled = true,
         busy = false,
-        onNext = { vm.go(Screen.APPS) }
+        onNext = vm::launchOpenRide
     ) {
-        Panel {
-            SectionLabel("On the bike now", Moss)
-            Spacer(Modifier.height(7.dp))
-            val installed = ui.catalog.filter { it.app.id in ui.selected }
-            if (installed.isEmpty()) {
-                Text(
-                    "No apps from this session. You can add them any time from the Apps screen — the switches below work either way.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                installed.forEach { resolved ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            resolved.app.name,
-                            style = MaterialTheme.typography.bodyLarge.copy(color = Ink)
-                        )
-                        Text(
-                            resolved.version,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
+        val installed = ui.installedApps.ifEmpty {
+            buildList {
+                if (info?.has("dev.digitalducktape.openride.real") == true) add("OpenRide")
+                if (info?.has("com.spop.poverlay") == true) add("Grupetto")
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton(
-            text = "Open OpenRide on the bike",
-            onClick = vm::launchOpenRide,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (ui.launchMessage != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(ui.launchMessage, style = MaterialTheme.typography.bodySmall)
+        Panel {
+            SectionLabel("What changed", Moss)
+            Spacer(Modifier.height(8.dp))
+            if (installed.isEmpty()) {
+                Text(
+                    "No apps were installed in this session.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            installed.forEach { name ->
+                ResultRow(name, "installed", true)
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Line)
+            ResultRow(
+                "Update services",
+                when {
+                    updatesPaused -> "paused"
+                    updatersPresent.isEmpty() -> "none found"
+                    else -> "still on"
+                },
+                updatesPaused || updatersPresent.isEmpty()
+            )
+            ResultRow(
+                "Peloton's app",
+                if (appOff) "off" else "still on",
+                appOff
+            )
         }
 
-        Spacer(Modifier.height(26.dp))
-        HorizontalDivider(color = Line)
-        Spacer(Modifier.height(20.dp))
+        if (ui.launchMessage != null) {
+            Spacer(Modifier.height(10.dp))
+            MessageBanner(ui.launchMessage, false)
+        }
 
-        Text("Keep it yours.", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Peloton's own app keeps the numbers to itself, and its update services can replace what you just installed. Turning both off is optional, and either can be undone.",
-            style = MaterialTheme.typography.bodyLarge
-        )
-        Spacer(Modifier.height(12.dp))
-
-        val core = ui.bikeInfo?.corePresent.orEmpty()
-        val updaters = ui.bikeInfo?.updatersPresent.orEmpty()
-        // Any launcher other than Peloton's app is fine here, not just OpenRide.
-        val homeReady = ui.bikeInfo?.hasOtherHome == true
-
-        if (core.isNotEmpty()) {
+        if (!appOff && info != null) {
+            Spacer(Modifier.height(14.dp))
             Panel(
-                borderColor = if (homeReady) Orange.copy(alpha = 0.45f) else Line,
-                background = if (homeReady) Color(0xFFFBF1DF) else Paper2
+                borderColor = Amber.copy(alpha = 0.55f),
+                background = Color(0xFFFBF1DF)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("For live numbers", Orange)
-                    Spacer(Modifier.weight(1f))
-                    Pill(if (homeReady) "Do this one" else "Locked", if (homeReady) Orange else Muted)
-                }
+                SectionLabel("One optional step", Amber)
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    if (homeReady) {
-                        "Peloton's app keeps the sensor stream to itself on most bikes, so OpenRide and Grupetto sit at zero while it runs. Turning it off is what releases the numbers."
+                    if (info.hasOtherHome) {
+                        "Peloton's app is still on. Turning it off is what lets the numbers reach OpenRide and Grupetto, and it is safe now — the bike already starts somewhere else."
                     } else {
-                        "Peloton's app keeps the sensor stream to itself, so this is what releases the numbers — but it is also what the bike boots into right now, so Freewheel will not turn it off yet. Hand Home to another launcher below, and this unlocks."
+                        "Peloton's app is still on, because the bike starts into it: turning it off now would leave a blank screen. Open OpenRide → Profile → Device → Home screen and switch that on, then come back and tap the button."
                     },
                     style = MaterialTheme.typography.bodyMedium
                 )
-
-                if (!homeReady) {
-                    Spacer(Modifier.height(10.dp))
-                    SectionLabel("Hand Home over", Moss)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Freewheel can switch Home to any launcher Android already lists. OpenRide keeps its launcher hidden until you turn it on inside the app.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    ui.homeChoices.forEach { choice ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !ui.homeLoading) { vm.setHome(choice) }
-                                .padding(vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                choice.label,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge.copy(color = Ink)
-                            )
-                            Text(
-                                "SET AS HOME →",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = Ink,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    PrimaryButton(
-                        text = if (ui.homeChoices.isEmpty()) "Look for launchers" else "Refresh list",
-                        onClick = vm::loadHomeChoices,
-                        enabled = !ui.homeLoading,
-                        busy = ui.homeLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (ui.homeMessage != null) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            ui.homeMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(color = InkSoft)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "By hand: Android Settings → Apps → Default apps → Home app, or OpenRide → Profile → Device → Home screen.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = Muted)
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                Spacer(Modifier.height(8.dp))
-                core.forEach { app ->
-                    CheckRow(
-                        checked = app.packageId in ui.coreChoice,
-                        onToggle = { vm.toggleCore(app.packageId) },
-                        enabled = homeReady,
-                        title = app.label,
-                        subtitle = "The app that holds the numbers",
-                        trailing = if (ui.coreDone) "OFF" else null
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        if (updaters.isNotEmpty()) {
-            Panel {
-                updaters.forEach { updater ->
-                    CheckRow(
-                        checked = updater.packageId in ui.protectChoice,
-                        onToggle = { vm.toggleProtect(updater.packageId) },
-                        title = updater.label,
-                        subtitle = "Pauses firmware updates",
-                        trailing = if (ui.protectionDone) "OFF" else null
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        if (core.isEmpty() && updaters.isEmpty()) {
-            Panel {
-                Text(
-                    "No known Peloton packages were found. There is nothing to turn off on this bike.",
-                    style = MaterialTheme.typography.bodyMedium
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(
+                    text = "Turn Peloton's app off",
+                    onClick = vm::finishLastStep,
+                    enabled = ui.busy == null && !ui.restoring,
+                    busy = ui.busy == "Protecting",
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-        } else {
-            val chosen = ui.coreChoice.size + ui.protectChoice.size
-            PrimaryButton(
-                text = if (ui.protectionDone) {
-                    "Changes applied"
-                } else {
-                    "Turn off what's selected"
-                },
-                onClick = vm::protect,
-                enabled = chosen > 0 &&
-                    !ui.protectionDone &&
-                    !ui.restoring &&
-                    (ui.coreChoice.isEmpty() || homeReady),
-                busy = ui.busy == "Protecting",
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(7.dp))
-            Text(
-                "Paused updaters can also stop firmware updates. A disabled Peloton app comes back the moment you restore.",
-                style = MaterialTheme.typography.bodySmall
-            )
         }
 
         if (ui.protectionMessage != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             MessageBanner(ui.protectionMessage, false)
         }
 
-        Spacer(Modifier.height(24.dp))
-        HorizontalDivider(color = Line)
-        Spacer(Modifier.height(20.dp))
-
-        Text("A way back.", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Undo")
         Spacer(Modifier.height(6.dp))
         Text(
-            "Restore re-enables Peloton's app and every update service Freewheel turned off, and uninstalls every app Freewheel installed. Your settings and Peloton's own software are left in place.",
+            "One button puts Peloton's app and its updates back on and removes the apps Freewheel installed. Nothing else on the bike is touched.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
-            onClick = { confirmRestore = true },
+            onClick = { confirmUndo = true },
             enabled = !ui.restoring,
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(2.dp),
-            border = BorderStroke(1.dp, if (ui.restoring) Line else Danger.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, Danger.copy(alpha = 0.6f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger)
         ) {
             Text(
-                "RESTORE THE BIKE",
+                if (ui.restoring) "RESTORING…" else "UNDO EVERYTHING",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
             )
         }
 
         if (ui.restoreMessage != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             MessageBanner(ui.restoreMessage, !ui.restored)
         }
 
-        Spacer(Modifier.height(24.dp))
-        Panel(borderColor = Line) {
-            SectionLabel("Straight answer")
-            Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(14.dp))
+        TextButton(onClick = { vm.go(Screen.APPS) }) {
             Text(
-                "Freewheel is an independent tool. It is not made by or endorsed by Peloton. You are changing a device you own; a future Peloton update could undo these changes or stop the apps from working.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = InkSoft)
+                "INSTALL MORE APPS",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = Ink,
+                    fontWeight = FontWeight.Bold
+                )
             )
         }
-        Spacer(Modifier.height(16.dp))
+
+        Spacer(Modifier.height(18.dp))
         Text(
-            "Made for the bike in your home, not a data center.",
-            style = MaterialTheme.typography.bodySmall.copy(
-                color = Muted,
-                fontWeight = FontWeight.Normal
-            )
+            "Freewheel is an independent tool, not made by or endorsed by Peloton. A future Peloton update could undo any of this.",
+            style = MaterialTheme.typography.bodySmall
         )
+        Spacer(Modifier.height(12.dp))
     }
 
-    if (confirmRestore) {
+    if (confirmUndo) {
         AlertDialog(
-            onDismissRequest = { confirmRestore = false },
+            onDismissRequest = { confirmUndo = false },
             containerColor = Paper2,
             titleContentColor = Ink,
             textContentColor = InkSoft,
-            title = {
-                Text("Restore the bike?", style = MaterialTheme.typography.headlineMedium)
-            },
+            title = { Text("Undo everything?", style = MaterialTheme.typography.headlineMedium) },
             text = {
                 Text(
-                    "Freewheel will turn every paused update service back on and uninstall the apps it installed. This cannot be undone from the phone.",
+                    "Peloton's app and its updates come back on, and the apps Freewheel installed are removed — with their data on the bike. Nothing else changes.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmRestore = false
+                        confirmUndo = false
                         vm.restore()
                     }
                 ) {
                     Text(
-                        "RESTORE",
+                        "UNDO IT",
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = Danger,
                             fontWeight = FontWeight.Bold,
@@ -326,10 +217,39 @@ fun DoneScreen(vm: FreewheelViewModel) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRestore = false }) {
-                    Text("CANCEL", style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { confirmUndo = false }) {
+                    Text("KEEP IT", style = MaterialTheme.typography.labelSmall)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun ResultRow(label: String, value: String, good: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(if (good) Moss else Amber, CircleShape)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(color = Ink)
+            )
+        }
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = if (good) Moss else Amber,
+                fontWeight = FontWeight.Medium
+            )
         )
     }
 }

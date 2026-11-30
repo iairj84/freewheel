@@ -188,7 +188,9 @@ data class InstallUi(
     val error: String? = null,
     // Set when the bike holds an app signed by another key: removing that copy is the
     // only way past it, so it is offered rather than buried in the log.
-    val replaceWith: ReplaceOffer? = null
+    val replaceWith: ReplaceOffer? = null,
+    // Names that did not go on, so the screen can say which ones instead of a count.
+    val skipped: List<String> = emptyList()
 )
 
 data class ReplaceOffer(
@@ -272,6 +274,8 @@ data class UiState(
     val usb: UsbUi = UsbUi(),
     val plainPortChecking: Boolean = false,
     val plainPort: PlainPortResult? = null,
+    // What this session actually put on the bike, for the result page.
+    val installedApps: List<String> = emptyList(),
     // True once this phone has switched a bike into Wi-Fi mode over the cable, which
     // is what makes the "it may have restarted" hint worth showing.
     val tcpipBefore: Boolean = false

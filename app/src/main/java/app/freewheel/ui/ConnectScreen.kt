@@ -220,9 +220,21 @@ private fun SearchingContent(ui: UiState, vm: FreewheelViewModel) {
         Spacer(Modifier.height(12.dp))
     }
 
+    // One row per address: a bike often advertises several ports across its interfaces,
+    // and six identical rows were worse than useless.
     val bikes = ui.endpoints
         .filter { it.peloton != false }
-        .sortedWith(compareBy({ it.peloton != true }, { !it.classic }, { it.port }))
+        .groupBy { it.host to it.kind }
+        .map { (_, same) ->
+            same.sortedWith(compareBy({ it.peloton != true }, { !it.classic }, { it.port })).first()
+        }
+        .sortedWith(
+            compareBy(
+                { !it.looksPeloton },
+                { it.peloton != true },
+                { it.host.substringAfterLast('.').toIntOrNull() ?: 0 }
+            )
+        )
 
     if (bikes.isNotEmpty()) {
         SectionLabel("On this Wi-Fi")
@@ -334,6 +346,16 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
     }
 }
 
+/**
+ * What the network alone can tell us. A bike that has not approved this phone will not
+ * answer a shell command, but it often broadcasts its own name, and that is worth using.
+ */
+private val Endpoint.looksPeloton: Boolean
+    get() = peloton == true ||
+        model?.contains("peloton", ignoreCase = true) == true ||
+        name.contains("peloton", ignoreCase = true) ||
+        name.contains("pltn", ignoreCase = true)
+
 @Composable
 private fun BikeRow(endpoint: Endpoint, onClick: () -> Unit) {
     val pairing = endpoint.kind == EndpointKind.PAIRING
@@ -341,12 +363,15 @@ private fun BikeRow(endpoint: Endpoint, onClick: () -> Unit) {
         pairing -> "The bike is showing six digits"
         !endpoint.model.isNullOrBlank() -> endpoint.model
         endpoint.peloton == true -> "Peloton bike"
-        else -> "A device on this Wi-Fi"
+        // A broadcast name is a better label than an address, when there is one.
+        endpoint.looksPeloton -> endpoint.name.trim()
+        // Otherwise the address is the only honest label — and the only way to tell rows apart.
+        else -> "Device at ${endpoint.host}"
     }
     val badge = when {
         pairing -> "Tap to pair" to Orange
         endpoint.classic -> "No code" to Moss
-        endpoint.peloton == true -> "Peloton" to Moss
+        endpoint.looksPeloton -> "Peloton" to Moss
         else -> "Device" to Muted
     }
 
@@ -376,8 +401,12 @@ private fun BikeRow(endpoint: Endpoint, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                if (pairing) "Pairing window is open" else "Tap to connect",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = Muted)
+                if (pairing) "Pairing window is open · ${endpoint.host}" else "${endpoint.host} · tap to connect",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = Muted
+                )
             )
         }
         Pill(badge.first, badge.second)

@@ -468,9 +468,16 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 bikes == 0 && others > 0 -> ui = ui.copy(
                     notice = "Only other Android devices answered — no Peloton among them. Wake the bike and check it is on this Wi-Fi."
                 )
-                bikes == 0 -> ui = ui.copy(
-                    notice = "Something answered but would not say what it is. Approve this phone on the bike's screen, then scan again."
-                )
+                bikes == 0 -> {
+                    val hosts = ui.endpoints.map { it.host }.distinct()
+                    ui = ui.copy(
+                        notice = if (hosts.size == 1) {
+                            "${hosts.first()} answered, but it will not say what it is until the bike approves this phone. Tap it, then tap Allow on the bike's screen."
+                        } else {
+                            "${hosts.size} devices answered and none will say what it is until the bike approves this phone. Tap the one whose address matches the bike's Wireless debugging screen."
+                        }
+                    )
+                }
             }
             // No stop here: the listener keeps finding bikes while this screen is open.
         }
@@ -693,6 +700,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             val directory = File(getApplication<Application>().cacheDir, "apks").apply { mkdirs() }
             val total = chosen.size
             val failures = mutableListOf<String>()
+            val installedNow = mutableListOf<String>()
             var completed = 0
 
             try {
@@ -759,6 +767,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                         if (app.id == "grupetto") adb.grantOverlay(client)
 
                         completed += 1
+                        installedNow += app.name
                         log("${app.name} installed.", app.id, EventLevel.OK)
                         ui = ui.copy(
                             install = ui.install.copy(
@@ -796,6 +805,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     else -> "$completed of $total installed; the rest were skipped. ${failures.joinToString(" ")}"
                 }
                 ui = ui.copy(
+                    installedApps = installedNow,
                     install = ui.install.copy(
                         running = false,
                         done = failures.isEmpty(),
@@ -805,7 +815,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                             completed == 0 -> "Stopped"
                             else -> "$completed of $total installed"
                         },
-                        error = summary
+                        error = summary,
+                        skipped = failures.map { it.substringBefore(':').trim() }
                     )
                 )
                 if (summary == null) {
@@ -813,7 +824,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 } else {
                     log(summary, null, EventLevel.ERROR)
                 }
-                if (automatic && completed > 0) finishSetup()
+                // A skipped app is the rider's business: stay here and name it rather
+                // than sliding past it to the result page.
+                if (automatic && completed > 0 && failures.isEmpty()) finishSetup()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val message = humanInstallError(error)
@@ -907,6 +920,24 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
      * only when the bike already starts somewhere else. A bike that boots into Peloton's
      * app keeps it, and the last screen says so in one line instead of a warning wall.
      */
+    /** "Finish anyway", after an app the rider can live without.
+     */
+    fun continueAfterSkips() {
+        if (ui.install.running) return
+        ui = ui.copy(install = ui.install.copy(error = null))
+        if (ui.connected) finishSetup() else go(Screen.DONE)
+    }
+
+    /** The last step for a bike that keeps starting into Peloton's app. */
+    fun finishLastStep() {
+        val info = ui.bikeInfo ?: return
+        ui = ui.copy(
+            coreChoice = info.corePresent.map { it.packageId }.toSet(),
+            protectChoice = info.updatersPresent.map { it.packageId }.toSet()
+        )
+        protect()
+    }
+
     private fun finishSetup() {
         val info = ui.bikeInfo
         val updaters = info?.updatersPresent.orEmpty().map { it.packageId }.toSet()
