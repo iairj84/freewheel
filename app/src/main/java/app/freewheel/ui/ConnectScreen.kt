@@ -170,7 +170,7 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "Freewheel checks every address on this Wi-Fi and asks each one what it is, so only Peloton tablets end up in the list. Tap the bike it finds — the address and port look after themselves.",
+            "Freewheel checks every address on this Wi-Fi, asks each one what it is, then keeps listening while this screen is open. Tap the bike it finds — the address and port look after themselves.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
@@ -356,11 +356,19 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Pairing code", Orange)
             Spacer(Modifier.weight(1f))
-            if (ui.pairingPort.isNotBlank()) Pill("Port ${ui.pairingPort}", Orange)
+            if (ui.pairingPort.isNotBlank()) {
+                Pill("Port ${ui.pairingPort}", Orange)
+            } else {
+                Pill("Listening", Amber)
+            }
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "The bike's pairing address is already filled in. Type the six digits from the dialog on the bike's screen.",
+            if (ui.pairingPort.isBlank()) {
+                "On the bike, open Settings → Wireless debugging → “Pair device with pairing code”. Freewheel is listening on this Wi-Fi and fills the address in the moment that dialog opens."
+            } else {
+                "The bike's pairing address is filled in. Type the six digits shown on the bike's screen."
+            },
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
@@ -375,7 +383,7 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
         PrimaryButton(
             text = "Pair and connect",
             onClick = vm::pairAndConnect,
-            enabled = !busy && ui.code.length == 6,
+            enabled = !busy && ui.pairingPort.isNotBlank() && ui.code.length == 6,
             busy = ui.busy == "Pairing",
             modifier = Modifier.fillMaxWidth()
         )

@@ -87,8 +87,12 @@ Restore has a list to reverse.
 Android 11 and later wraps its wireless-debugging port in TLS, and it forgets a
 debugging authorisation after a week without a connection
 (`adb_allowed_connection_time`). A bike that worked last month therefore answers
-with a certificate alert; the app turns that into the sentence that matters — tap
-Allow on the bike, or pair again with the six-digit code.
+with a certificate alert. Freewheel keeps its mDNS listener running while the
+Connect screen is open, so a refusal does not dead-end: it starts watching for the
+pairing service at that moment, fills the pairing address in by itself as soon as
+the dialog opens on the bike, and asks only for the six digits. Once paired it
+reconnects on whichever port the bike advertises, because wireless debugging picks
+a new one each time it is switched on.
 
 For the cable step, kadb's USB transport is internal, so `data/usb/` carries a
 small standalone client: the 24-byte ADB header, CNXN, AUTH (RSA PKCS#1 v1.5 over

@@ -90,6 +90,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun go(screen: Screen) {
+        // Discovery belongs to the Connect screen; leaving it stops the listener.
+        if (screen != Screen.CONNECT) stopDiscovery()
         ui = ui.copy(screen = screen, error = null)
     }
 
@@ -103,6 +105,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             Screen.INSTALL -> Screen.APPS
             Screen.DONE -> Screen.APPS
         }
+        if (previous != Screen.CONNECT) stopDiscovery()
         ui = ui.copy(screen = previous, error = null, notice = null)
     }
 
@@ -420,27 +423,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             notice = "Looking for bikes on this Wi-Fi…"
         )
 
-        val discovery = runCatching { KadbMdnsAndroid(getApplication()) }.getOrNull()
-        if (discovery != null) {
-            mdns = discovery
-            runCatching { discovery.start() }
-            mdnsJob = viewModelScope.launch {
-                discovery.state.collect { state ->
-                    val paired = state.connectDevices.map {
-                        Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.CONNECT)
-                    }
-                    val pairing = state.pairDevices.map {
-                        Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.PAIRING)
-                    }
-                    val all = (ui.endpoints + paired + pairing)
-                        .distinctBy { it.host to it.port }
-                    val discoveredPairing = ui.pairingPort
-                        .ifBlank { pairing.firstOrNull()?.port?.toString().orEmpty() }
-                    ui = ui.copy(endpoints = all, pairingPort = discoveredPairing)
-                    viewModelScope.launch { probeNew() }
-                }
-            }
-        }
+        startDiscovery()
 
         scanJob = viewModelScope.launch {
             val ips = NetworkScanner.scan {}
@@ -455,7 +438,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             val others = ui.endpoints.count { it.peloton == false }
             when {
                 ui.endpoints.isEmpty() -> ui = ui.copy(
-                    notice = "No bikes answered. Check the same Wi-Fi, or enter the IP from the bike by hand."
+                    notice = "No bikes answered yet. Freewheel keeps listening while this screen is open, so a bike that wakes up will appear. You can also type its IP below."
                 )
                 bikes == 0 && others > 0 -> ui = ui.copy(
                     notice = "Only other Android devices answered — no Peloton among them. Wake the bike and check it is on this Wi-Fi."
@@ -464,8 +447,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     notice = "Something answered but would not say what it is. Approve this phone on the bike's screen, then scan again."
                 )
             }
-            delay(8_000)
-            stopMdnsOnly()
+            // No stop here: the listener keeps finding bikes while this screen is open.
         }
     }
 
@@ -478,14 +460,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             try {
-                connectInternal(host, port)
+                connectFirstWorking(host, listOf(port))
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                ui = ui.copy(
-                    busy = null,
-                    error = humanError(error),
-                    needsCode = ui.pairingPort.isNotBlank() && looksLikePairingProblem(error)
-                )
+                ui = ui.copy(busy = null, error = humanError(error))
+                if (looksLikePairingProblem(error)) expectPairingCode()
             }
         }
     }
@@ -495,14 +474,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(host = saved.host, port = saved.port.toString())
         viewModelScope.launch {
             try {
-                connectInternal(saved.host, saved.port)
+                connectFirstWorking(saved.host, listOf(saved.port))
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                ui = ui.copy(
-                    busy = null,
-                    error = humanError(error),
-                    needsCode = ui.pairingPort.isNotBlank() && looksLikePairingProblem(error)
-                )
+                ui = ui.copy(busy = null, error = humanError(error))
+                if (looksLikePairingProblem(error)) expectPairingCode()
             }
         }
     }
@@ -533,21 +509,19 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             ui = ui.copy(busy = "Pairing", error = null, notice = "Pairing with the bike…")
             try {
                 adb.pair(host, pairingPort, code)
-                // The bike moves to a new port once pairing lands; prefer the address it advertises.
-                val connectPort = ui.endpoints
-                    .firstOrNull { it.host == host && it.kind == EndpointKind.CONNECT }
-                    ?.port
-                    ?: ui.port.toIntOrNull()
-                    ?: 5555
                 ui = ui.copy(
                     needsCode = false,
                     code = "",
                     notice = "Paired. Opening the connection…"
                 )
-                connectInternal(host, connectPort)
+                // Pairing lands on a different port, and wireless debugging picks a new one
+                // each time it is switched on. Try the address the bike advertises now
+                // before falling back to whatever was typed and to 5555.
+                connectFirstWorking(host, listOfNotNull(ui.port.toIntOrNull(), 5555))
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 ui = ui.copy(busy = null, error = humanError(error))
+                if (looksLikePairingProblem(error)) expectPairingCode()
             }
         }
     }
@@ -980,6 +954,90 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(install = ui.install.copy(events = events))
     }
 
+    /**
+     * Listens on this Wi-Fi for as long as the Connect screen is open. A bike advertises a
+     * connect service all the time, and a pairing service only while its pairing dialog is
+     * open — which is exactly the moment the rider needs the port filled in.
+     */
+    private fun startDiscovery() {
+        if (mdnsJob != null) return
+        val discovery = runCatching { KadbMdnsAndroid(getApplication()) }.getOrNull() ?: return
+        mdns = discovery
+        runCatching { discovery.start() }
+        mdnsJob = viewModelScope.launch {
+            discovery.state.collect { state ->
+                val paired = state.connectDevices.map {
+                    Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.CONNECT)
+                }
+                val pairing = state.pairDevices.map {
+                    Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.PAIRING)
+                }
+                val before = ui.endpoints
+                val all = (before + paired + pairing).distinctBy { it.host to it.port }
+                val pairingPort = ui.pairingPort.ifBlank {
+                    pairing.firstOrNull()?.port?.toString().orEmpty()
+                }
+                val host = if (ui.host.isBlank()) pairing.firstOrNull()?.host.orEmpty() else ui.host
+                ui = ui.copy(
+                    endpoints = all,
+                    pairingPort = pairingPort,
+                    host = host,
+                    notice = when {
+                        all.size <= before.size || all.isEmpty() -> ui.notice
+                        ui.needsCode && pairingPort.isNotBlank() ->
+                            "Found the bike's pairing address. Type the six digits shown on its screen."
+                        else -> null
+                    }
+                )
+                viewModelScope.launch { probeNew() }
+            }
+        }
+    }
+
+    /**
+     * Android 11+ answers a key the bike no longer knows with a certificate refusal, and
+     * the only way back in is the six-digit code. Start listening right away rather than
+     * sending the rider off to rescan: the pairing address appears by itself as soon as
+     * the dialog opens on the bike.
+     */
+    private fun expectPairingCode() {
+        startDiscovery()
+        ui = ui.copy(
+            needsCode = true,
+            code = "",
+            notice = "On the bike, open Wireless debugging → “Pair device with pairing code”. Freewheel is listening and fills in the address by itself."
+        )
+    }
+
+    /**
+     * One bike can answer on several ports: the one discovery advertises while wireless
+     * debugging is on, the one typed by hand, and 5555 on bikes switched to Wi-Fi mode
+     * over the cable. Try each once instead of failing on an address that has moved.
+     */
+    private suspend fun connectFirstWorking(host: String, preferred: List<Int>) {
+        val tried = mutableSetOf<Int>()
+        var last: Throwable? = null
+        var attempts = 0
+        while (attempts < 3) {
+            val advertised = ui.endpoints
+                .filter { it.host == host && it.kind == EndpointKind.CONNECT }
+                .map { it.port }
+            val next = (advertised + preferred).firstOrNull { it !in tried } ?: break
+            tried.add(next)
+            attempts += 1
+            try {
+                connectInternal(host, next)
+                return
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                last = error
+                ui = ui.copy(busy = null)
+            }
+            delay(500)
+        }
+        throw last ?: IOException("The bike did not answer. Check the IP and port, and that Wireless debugging is still on.")
+    }
+
     private fun stopMdnsOnly() {
         mdnsJob?.cancel()
         mdnsJob = null
@@ -1016,7 +1074,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val message = error.message ?: error.javaClass.simpleName
         return when {
             looksLikeTlsRefusal(message) ->
-                "The bike no longer trusts this phone on its encrypted debugging port. Android forgets a debugging authorisation after a week without use. Tap Allow on the bike's screen if it asks, then connect again. If it asks nothing, open Wireless debugging → “Pair device with pairing code” on the bike, scan this Wi-Fi again, and type the six digits."
+                "The bike no longer trusts this phone on its encrypted debugging port. Android forgets a debugging authorisation after a week without use. On the bike, open Wireless debugging → “Pair device with pairing code” — Freewheel is already listening and fills in the address, so all that is left is the six digits. If the bike offers an “Allow debugging?” prompt instead, tap Allow."
             message.contains("authoriz", true) || message.contains("auth", true) ->
                 "The bike has not authorised this phone. Look at the bike screen and tap Allow, then try again."
             message.contains("timeout", true) || message.contains("timed out", true) ->
