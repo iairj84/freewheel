@@ -1,5 +1,7 @@
 package app.freewheel.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +44,13 @@ import app.freewheel.data.UiState
 fun AppsScreen(vm: FreewheelViewModel) {
     val ui = vm.ui
     val sdk = ui.bikeInfo?.sdk ?: 0
+    // A .apk from this phone goes over as it is: no version to compare and no promise
+    // the bike can run it. Android's own picker means any file the phone can hand over.
+    val pickApk = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.sendOwnApk(uri)
+    }
     val chosen = ui.catalog.count { resolved ->
         resolved.app.id in ui.selected && fits(resolved.app, sdk)
     }
@@ -161,6 +170,29 @@ fun AppsScreen(vm: FreewheelViewModel) {
             "Freewheel downloads each app and puts it on the bike for you, then pauses Peloton's update services so a firmware update cannot undo it.",
             style = MaterialTheme.typography.bodySmall
         )
+
+        Spacer(Modifier.height(16.dp))
+        Panel {
+            SectionLabel("Your own app")
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "Any .apk you have downloaded to this phone. It may not work: the bike can refuse the wrong processor, an Android newer than the bike runs, or a copy signed by someone else — and an app can install and still not run there. The transfer log always says what happened.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(
+                text = "Send an app from this phone",
+                onClick = {
+                    pickApk.launch(
+                        arrayOf(
+                            "application/vnd.android.package-archive",
+                            "application/octet-stream"
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

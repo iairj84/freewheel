@@ -170,12 +170,21 @@ fun InstallScreen(vm: FreewheelViewModel) {
             )
         } else if (done) {
             Panel {
-                SectionLabel("OpenRide is installed", Moss)
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "Open OpenRide on the bike and switch its Home screen option on (Profile → Device → Home screen). That is the one switch only OpenRide can flip for you.",
-                    style = MaterialTheme.typography.bodyMedium
+                SectionLabel(
+                    if (ui.installedApps.isEmpty()) {
+                        "Everything is in place"
+                    } else {
+                        "${ui.installedApps.joinToString(" and ")} installed"
+                    },
+                    Moss
                 )
+                if (ui.installedApps.contains("OpenRide")) {
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "Open OpenRide on the bike and switch its Home screen option on (Profile → Device → Home screen). That is the one switch only OpenRide can flip for you.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         } else {
             Text(

@@ -9,7 +9,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1495,6 +1497,88 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             "signature mismatch",
             "keys mismatch"
         ).any { text.contains(it, ignoreCase = true) }
+    }
+
+    /**
+     * One .apk the rider picked from this phone, with no catalogue behind it: nothing to
+     * compare versions with and no promise the bike can run it. Every step says what it
+     * found, because "it may not work" is this button's whole caveat.
+     */
+    fun sendOwnApk(uri: Uri) {
+        if (ui.install.running) return
+        if (ui.savedBike == null && kadb == null) {
+            ui = ui.copy(error = "Connect to the bike once before sending an app.")
+            return
+        }
+        ui = ui.copy(
+            screen = Screen.INSTALL,
+            error = null,
+            install = InstallUi(running = true, stage = "Reading the file…")
+        )
+        viewModelScope.launch {
+            val application = getApplication<Application>()
+            var fileName = "app.apk"
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val size = application.contentResolver.query(uri, null, null, null, null)
+                        ?.use { cursor ->
+                            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            cursor.moveToFirst()
+                            if (index >= 0) cursor.getString(index) else null
+                        }
+                    if (!size.isNullOrBlank()) fileName = size
+                    val target = File(application.cacheDir, "own-${System.currentTimeMillis()}.apk")
+                    val input = application.contentResolver.openInputStream(uri)
+                        ?: throw IOException("This phone would not open that file.")
+                    input.use { source ->
+                        target.outputStream().use { sink -> source.copyTo(sink) }
+                    }
+                    target
+                }
+                val label = fileName.removeSuffix(".apk")
+                val packageId = withContext(Dispatchers.IO) {
+                    application.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                        ?.packageName
+                }
+                log("$fileName comes from this phone, not from Freewheel's list.", null)
+                if (packageId == null) {
+                    log(
+                        "Android cannot read a package name out of this file, so the bike may refuse it.",
+                        null,
+                        EventLevel.ERROR
+                    )
+                } else {
+                    log("It calls its package $packageId.", null)
+                }
+
+                val bike = ensureClient()
+                ui = ui.copy(install = ui.install.copy(stage = "Sending $label to the bike…"))
+                log("Sending $label to the bike…", null)
+                adb.install(bike, file)
+                if (packageId != null && !adb.isInstalled(bike, packageId)) {
+                    throw IOException(
+                        "$label was sent, but Android does not list $packageId, so the bike refused it."
+                    )
+                }
+                log("$label installed.", null, EventLevel.OK)
+                ui = ui.copy(
+                    installedApps = listOf(label),
+                    install = ui.install.copy(
+                        running = false,
+                        done = true,
+                        progress = 1f,
+                        stage = "$label installed"
+                    )
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val message = humanInstallError(error)
+                log(message, null, EventLevel.ERROR)
+                ui = ui.copy(
+                    install = ui.install.copy(running = false, stage = "Stopped", error = message)
+                )
+            }
+        }
     }
 
     private fun humanInstallError(error: Throwable): String {
