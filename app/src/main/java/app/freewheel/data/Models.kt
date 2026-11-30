@@ -284,9 +284,31 @@ data class UiState(
 }
 
 /**
- * A release tag and Android's own version name are the same build when they differ
- * only in the leading "v" — "v1.3.0" on GitHub, "1.3.0" on the bike.
+ * Whether what the bike holds is the build offered, or a newer one.
+ *
+ * Tags and version names disagree in their words: OpenRide ships v1.3.0 on GitHub and
+ * calls itself 1.3.0-real once installed. Comparing the numbers is what recognises the
+ * copy already on the bike, where comparing the strings never did and sent it again
+ * every time. A name with no numbers at all falls back to the words.
  */
-fun sameVersion(a: String, b: String): Boolean =
-    a.trim().removePrefix("v").removePrefix("V") ==
-        b.trim().removePrefix("v").removePrefix("V")
+fun alreadyHasVersion(installed: String, offered: String): Boolean {
+    val have = versionNumbers(installed)
+    val want = versionNumbers(offered)
+    if (have.isEmpty() || want.isEmpty()) {
+        return installed.trim().removePrefix("v").removePrefix("V") ==
+            offered.trim().removePrefix("v").removePrefix("V")
+    }
+    val width = maxOf(have.size, want.size)
+    for (index in 0 until width) {
+        val mine = have.getOrNull(index) ?: 0
+        val theirs = want.getOrNull(index) ?: 0
+        if (mine != theirs) return mine > theirs
+    }
+    return true
+}
+
+/** "v1.3.0", "1.3.0-real" and " 1.3.0 " all read as 1.3.0. */
+private fun versionNumbers(text: String): List<Int> {
+    val value = Regex("""\d+(?:\.\d+)*""").find(text)?.value ?: return emptyList()
+    return value.split('.').mapNotNull { it.toIntOrNull() }
+}

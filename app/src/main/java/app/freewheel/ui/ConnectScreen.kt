@@ -177,18 +177,10 @@ private fun AfterRestart(ui: UiState, vm: FreewheelViewModel) {
                 accepted ->
                     "This bike remembers it. If it restarts, one Allow tap on its screen is all it takes — no code, no cable."
                 else ->
-                    "This bike forgets the connection when it restarts. The cable brings it back in about ten seconds, and there is no computer involved."
+                    "This bike forgets the connection when it restarts. Come back to this screen and Freewheel finds it again; if it does not show up, the cable brings it back in about ten seconds."
             },
             style = MaterialTheme.typography.bodyMedium
         )
-        if (result != null && !accepted) {
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(
-                text = "Use the cable",
-                onClick = vm::openUsbBootstrap,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 
@@ -259,49 +251,54 @@ private fun SearchingContent(ui: UiState, vm: FreewheelViewModel) {
         PairingPanel(ui, vm)
     }
 
-    Spacer(Modifier.height(16.dp))
-    Panel(borderColor = Amber.copy(alpha = 0.55f), background = Color(0xFFFBF1DF)) {
-        SectionLabel("Nothing showed up?", Amber)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "On the bike, tap the very top or bottom-right corner of the screen, then Settings → System → About tablet → tap Build number seven times. Go back to Developer options and switch on USB debugging. Bikes on Android 11 also have a Wireless debugging switch — turn that on too.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "The original Bike and Bike+ have no wireless screen at all. They need the cable once, and this does that part from the phone.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(Modifier.height(10.dp))
-        SecondaryButton(
-            text = "Use the cable",
-            onClick = vm::openUsbBootstrap,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { showAddress = !showAddress }) {
+    // The cable, the manual address and the bike-side steps answer one case: the scan
+    // ended and nothing answered. While it is still looking, or a bike is listed, none
+    // of them is the next thing to do.
+    if (!ui.scanning && bikes.isEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        Panel(borderColor = Amber.copy(alpha = 0.55f), background = Color(0xFFFBF1DF)) {
+            SectionLabel("Nothing showed up?", Amber)
+            Spacer(Modifier.height(5.dp))
             Text(
-                if (showAddress) "HIDE THE ADDRESS" else "TYPE THE ADDRESS INSTEAD",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = Ink
+                "On the bike, tap the very top or bottom-right corner of the screen, then Settings → System → About tablet → tap Build number seven times. Go back to Developer options and switch on USB debugging. Bikes on Android 11 also have a Wireless debugging switch — turn that on too.",
+                style = MaterialTheme.typography.bodyMedium
             )
-        }
-        if (showAddress) {
-            Field(
-                label = "Bike's IP address",
-                value = ui.host,
-                onValueChange = vm::updateHost,
-                placeholder = "192.168.1.42",
-                keyboardType = KeyboardType.Decimal
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "The original Bike and Bike+ have no wireless screen at all. They need the cable once, and this does that part from the phone.",
+                style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(10.dp))
-            PrimaryButton(
-                text = "Connect",
-                onClick = vm::connect,
-                enabled = !ui.scanning && ui.host.isNotBlank(),
+            SecondaryButton(
+                text = "Use the cable",
+                onClick = vm::openUsbBootstrap,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showAddress = !showAddress }) {
+                Text(
+                    if (showAddress) "HIDE THE ADDRESS" else "TYPE THE ADDRESS INSTEAD",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Ink
+                )
+            }
+            if (showAddress) {
+                Field(
+                    label = "Bike's IP address",
+                    value = ui.host,
+                    onValueChange = vm::updateHost,
+                    placeholder = "192.168.1.42",
+                    keyboardType = KeyboardType.Decimal
+                )
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(
+                    text = "Connect",
+                    onClick = vm::connect,
+                    enabled = !ui.scanning && ui.host.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

@@ -39,7 +39,7 @@ import app.freewheel.data.UsbStage
 import app.freewheel.data.UsbUi
 import app.freewheel.data.appById
 import app.freewheel.data.isNewerVersion
-import app.freewheel.data.sameVersion
+import app.freewheel.data.alreadyHasVersion
 import app.freewheel.data.usb.UsbAdbBootstrap
 import app.freewheel.data.usb.UsbBootstrapException
 import com.flyfishxu.kadb.Kadb
@@ -714,8 +714,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 }.getOrDefault(emptyMap())
                 val send = chosen.filter { resolved ->
                     val packageId = resolved.app.packageId ?: return@filter true
-                    val held = onBike[packageId] ?: return@filter true
-                    !sameVersion(held, resolved.version)
+                    val held = onBike[packageId]
+                    if (held != null) return@filter !alreadyHasVersion(held, resolved.version)
+                    // No version came back. If the bike lists the package anyway, leave it
+                    // alone rather than send a build the failed read cannot rule out.
+                    !(ui.bikeInfo?.has(packageId) ?: false)
                 }
                 (chosen - send.toSet()).forEach { resolved ->
                     log(
