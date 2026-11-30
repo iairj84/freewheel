@@ -193,6 +193,20 @@ class AdbRepository {
             versions
         }
 
+    /**
+     * The packages the bike itself reports as disabled. It is the only record of a setup
+     * that still exists after the phone it was made from is gone.
+     */
+    suspend fun disabledPackages(kadb: Kadb): Set<String> = withContext(Dispatchers.IO) {
+        val output = runCatching { kadb.shell("pm list packages -d").output }.getOrDefault("")
+        output.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("package:") }
+            .map { it.removePrefix("package:").trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
     suspend fun grantOverlay(kadb: Kadb) = withContext(Dispatchers.IO) {
         kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
     }

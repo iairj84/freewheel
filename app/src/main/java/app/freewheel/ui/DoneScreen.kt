@@ -144,7 +144,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
         SectionLabel("Undo")
         Spacer(Modifier.height(6.dp))
         Text(
-            "One button puts Peloton's app and its updates back on and removes the apps Freewheel installed. Nothing else on the bike is touched.",
+            "One button puts Peloton's app and its updates back on and removes the apps Freewheel installed. It works from the bike's own state, so it still undoes a setup made from another phone — or from this one before its data was cleared. Nothing else on the bike is touched.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
@@ -202,7 +202,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
             title = { Text("Undo everything?", style = MaterialTheme.typography.headlineMedium) },
             text = {
                 Text(
-                    "Peloton's app and its updates come back on, and the apps Freewheel installed are removed — with their data on the bike. Nothing else changes.",
+                    "Peloton's app and its updates come back on, and the apps Freewheel installed are removed — with their data on the bike. This is read from the bike, so it also undoes a setup another phone made. Nothing else changes.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

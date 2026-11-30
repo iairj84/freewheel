@@ -79,7 +79,7 @@ Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
 ./gradlew :app:assembleRelease
 zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
 apksigner sign --ks keystore/freewheel-sideload.jks --ks-key-alias freewheel \
-  --ks-pass pass:freewheel-sideload --key-pass pass:freewheel-sideload \
+  --ks-pass env:FREEWHEEL_KEYSTORE_PASS --key-pass env:FREEWHEEL_KEYSTORE_PASS \
   --out dist/Freewheel-<version>.apk aligned.apk
 
 # The repository keeps one copy of the APK: the one the download site serves.

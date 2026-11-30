@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import app.freewheel.BuildConfig
 import app.freewheel.data.APPS
 import app.freewheel.data.AdbRepository
+import app.freewheel.data.ApkIdentity
 import app.freewheel.data.BikeChoice
 import app.freewheel.data.BikeInfo
 import app.freewheel.data.CatalogRepository
@@ -32,12 +33,14 @@ import app.freewheel.data.InstallEvent
 import app.freewheel.data.InstallUi
 import app.freewheel.data.NetworkScanner
 import app.freewheel.data.PlainPortResult
+import app.freewheel.data.PELOTON_CORE
 import app.freewheel.data.Prefs
 import app.freewheel.data.ReplaceOffer
 import app.freewheel.data.ResolvedApp
 import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
+import app.freewheel.data.UPDATERS
 import app.freewheel.data.UpdateChecker
 import app.freewheel.data.UsbStage
 import app.freewheel.data.UsbUi
@@ -594,6 +597,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val versions = runCatching {
             adb.installedVersions(client, APPS.mapNotNull { it.packageId })
         }.getOrDefault(emptyMap())
+        // What the bike says is off, kept for Undo: a phone that was wiped still has to
+        // be able to put the bike back.
+        val disabledNow = runCatching { adb.disabledPackages(client) }.getOrDefault(emptySet())
 
         // A tick on an app the bike already holds would only send a build it has, so
         // those start unticked and the rider ticks one to replace it deliberately.
@@ -608,6 +614,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             port = port.toString(),
             bikeInfo = info,
             bikeVersions = versions,
+            bikeDisabled = disabledNow,
             savedBike = saved,
             busy = null,
             notice = "Connected to ${info.model}.",
@@ -804,6 +811,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                             )
                         }
 
+                        // The download is checked against the name and certificate pinned
+                        // for this app before a single byte goes to the bike.
+                        verifyDownload(resolved, apk)
                         ui = ui.copy(install = ui.install.copy(stage = "Installing ${app.name}"))
                         log("Sending ${app.name} to the bike…", app.id)
 
@@ -1181,14 +1191,30 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 ui = ui.copy(restoring = false, restoreMessage = humanError(error))
                 return@launch
             }
-            val disabled = prefs.disabled()
-            val installed = prefs.installed()
+            // The journal is this phone's memory, and a phone gets wiped or replaced.
+            // What the bike reports is the only record that survives that, so Undo reads
+            // both: whichever of Peloton's services is off gets put back.
+            val paused = (prefs.disabled() + ui.bikeDisabled)
+                .filter { packageId -> isPelotonSystem(packageId) }
+                .distinct()
             val failures = mutableListOf<String>()
 
-            for (packageId in disabled) {
+            for (packageId in paused) {
                 if (!adb.enable(client, packageId)) failures.add(packageId)
             }
-            for ((packageId, name) in installed) {
+
+            // Same for the apps: a catalogue app sitting on the bike is Freewheel's to
+            // remove, whether or not this phone still remembers putting it there.
+            val removals = buildList {
+                prefs.installed().forEach { (packageId, name) -> add(packageId to name) }
+                APPS.forEach { app ->
+                    val packageId = app.packageId ?: return@forEach
+                    if (ui.bikeInfo?.has(packageId) == true && none { it.first == packageId }) {
+                        add(packageId to app.name)
+                    }
+                }
+            }
+            for ((packageId, name) in removals) {
                 runCatching { adb.uninstall(client, packageId) }
                     .onFailure { failures.add(name) }
             }
@@ -1206,6 +1232,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             ui = ui.copy(
                 restoring = false,
                 restored = true,
+                bikeDisabled = emptySet(),
                 protectionDone = false,
                 coreDone = false,
                 protectChoice = emptySet(),
@@ -1219,6 +1246,10 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
     }
+
+    private fun isPelotonSystem(packageId: String): Boolean =
+        UPDATERS.any { it.packageId.equals(packageId, ignoreCase = true) } ||
+            PELOTON_CORE.any { it.packageId.equals(packageId, ignoreCase = true) }
 
     fun launchOpenRide() {
         viewModelScope.launch {
@@ -1691,6 +1722,31 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 appendLine(mark + event.message)
             }
+        }
+    }
+
+    /**
+     * `pm path` on the bike proves a package landed, not that it is the build this
+     * catalogue meant. The file is checked before it is sent: right package name, and
+     * the signing certificate the app's author publishes with. A redirected download or
+     * a swapped file stops here instead of on the bike.
+     */
+    private fun verifyDownload(resolved: ResolvedApp, apk: File) {
+        val app = resolved.app
+        val signer = ApkIdentity.read(getApplication(), apk)
+            ?: throw IOException("${app.name} downloaded, but Android cannot read it as an app.")
+        val wanted = app.packageId
+        if (wanted != null && signer.packageId != wanted) {
+            throw IOException(
+                "What downloaded calls itself ${signer.packageId}, not $wanted, so nothing was sent."
+            )
+        }
+        val pinned = app.certSha256
+        if (pinned != null && !signer.sha256.equals(pinned, ignoreCase = true)) {
+            throw IOException(
+                "${app.name} downloaded signed by a different key than the one Freewheel " +
+                    "expects, so nothing was sent. That is what a swapped file looks like."
+            )
         }
     }
 

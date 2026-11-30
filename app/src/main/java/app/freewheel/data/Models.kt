@@ -133,6 +133,9 @@ data class CatalogApp(
     val role: String,
     val description: String,
     val packageId: String?,
+    // SHA-256 of the signing certificate the author published with, so a downloaded
+    // build is checked against the app that was meant, not just against a URL.
+    val certSha256: String? = null,
     val core: Boolean = false,
     val hint: String? = null,
     val minSdk: Int = 26,
@@ -284,7 +287,10 @@ data class UiState(
     val installedApps: List<String> = emptyList(),
     // True once this phone has switched a bike into Wi-Fi mode over the cable, which
     // is what makes the "it may have restarted" hint worth showing.
-    val tcpipBefore: Boolean = false
+    val tcpipBefore: Boolean = false,
+    // What the bike reports as disabled. This is the only record of a setup that
+    // survives the phone being wiped, so Undo reads it as well as the journal.
+    val bikeDisabled: Set<String> = emptySet()
 ) {
     val connected: Boolean get() = bikeInfo != null
 }
