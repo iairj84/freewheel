@@ -158,7 +158,11 @@ fun DoneScreen(vm: FreewheelViewModel) {
         ) {
             Text(
                 if (ui.restoring) "RESTORING…" else "UNDO EVERYTHING",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                // Without this the label style's grey wins over the button's danger colour.
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = Color.Unspecified,
+                    fontWeight = FontWeight.Bold
+                )
             )
         }
 

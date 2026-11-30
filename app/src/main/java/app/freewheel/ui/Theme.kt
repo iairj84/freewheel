@@ -25,6 +25,8 @@ val Moss = Color(0xFF2E5843)
 val MossDeep = Color(0xFF1D3A2C)
 val Orange = Color(0xFFD9542B)
 val OrangeSoft = Color(0xFFF6DED3)
+// Deep enough that cream text on it stays readable on a phone in daylight.
+val OrangeDeep = Color(0xFFAD3F1C)
 val Amber = Color(0xFFA96A17)
 val Danger = Color(0xFFA93424)
 

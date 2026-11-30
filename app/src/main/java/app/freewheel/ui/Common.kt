@@ -175,8 +175,10 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Ink,
             contentColor = Paper2,
-            disabledContainerColor = Ink.copy(alpha = 0.28f),
-            disabledContentColor = Paper2.copy(alpha = 0.8f)
+            // A grey plate with washed-out text read as broken on a phone; tan with
+            // dark text says “not now” and stays legible.
+            disabledContainerColor = LineDark,
+            disabledContentColor = Ink
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)
     ) {
@@ -211,16 +213,20 @@ fun SecondaryButton(
         modifier = modifier.height(48.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Orange,
-            contentColor = Color.White,
-            disabledContainerColor = Orange.copy(alpha = 0.35f),
-            disabledContentColor = Color.White.copy(alpha = 0.8f)
+            containerColor = OrangeDeep,
+            contentColor = Paper2,
+            disabledContainerColor = OrangeSoft,
+            disabledContentColor = InkSoft
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)
     ) {
         Text(
             text.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+            // The label style carries Muted, and left alone it painted grey on orange.
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = Color.Unspecified,
+                fontWeight = FontWeight.Bold
+            )
         )
     }
 }

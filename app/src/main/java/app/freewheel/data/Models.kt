@@ -282,3 +282,11 @@ data class UiState(
 ) {
     val connected: Boolean get() = bikeInfo != null
 }
+
+/**
+ * A release tag and Android's own version name are the same build when they differ
+ * only in the leading "v" — "v1.3.0" on GitHub, "1.3.0" on the bike.
+ */
+fun sameVersion(a: String, b: String): Boolean =
+    a.trim().removePrefix("v").removePrefix("V") ==
+        b.trim().removePrefix("v").removePrefix("V")

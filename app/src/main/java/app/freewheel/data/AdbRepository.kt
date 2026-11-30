@@ -176,6 +176,23 @@ class AdbRepository {
         kadb.shell("pm path $packageId").output.contains("package:")
     }
 
+    /**
+     * The version Android reports for packages the bike already holds. Asking costs one
+     * shell call per app instead of a whole transfer, and a package that is not there is
+     * simply absent from the answer.
+     */
+    suspend fun installedVersions(kadb: Kadb, packageIds: Collection<String>): Map<String, String> =
+        withContext(Dispatchers.IO) {
+            val versions = mutableMapOf<String, String>()
+            for (packageId in packageIds.distinct()) {
+                val dump = runCatching { kadb.shell("dumpsys package $packageId").output }
+                    .getOrDefault("")
+                val name = Regex("""versionName=(\S+)""").find(dump)?.groupValues?.get(1)
+                if (!name.isNullOrBlank() && name != "null") versions[packageId] = name
+            }
+            versions
+        }
+
     suspend fun grantOverlay(kadb: Kadb) = withContext(Dispatchers.IO) {
         kadb.shell("appops set com.spop.poverlay SYSTEM_ALERT_WINDOW allow")
     }

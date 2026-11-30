@@ -39,6 +39,7 @@ import app.freewheel.data.UsbStage
 import app.freewheel.data.UsbUi
 import app.freewheel.data.appById
 import app.freewheel.data.isNewerVersion
+import app.freewheel.data.sameVersion
 import app.freewheel.data.usb.UsbAdbBootstrap
 import app.freewheel.data.usb.UsbBootstrapException
 import com.flyfishxu.kadb.Kadb
@@ -698,36 +699,62 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             val automatic = autoSetup
             autoSetup = false
             val directory = File(getApplication<Application>().cacheDir, "apks").apply { mkdirs() }
-            val total = chosen.size
             val failures = mutableListOf<String>()
             val installedNow = mutableListOf<String>()
             var completed = 0
 
             try {
+                val bike = ensureClient()
+
+                // A build the bike already holds does not need sending again: it is a
+                // download and a transfer that change nothing. Ask first, and send only
+                // what is missing or older.
+                val onBike = runCatching {
+                    adb.installedVersions(bike, chosen.mapNotNull { it.app.packageId })
+                }.getOrDefault(emptyMap())
+                val send = chosen.filter { resolved ->
+                    val packageId = resolved.app.packageId ?: return@filter true
+                    val held = onBike[packageId] ?: return@filter true
+                    !sameVersion(held, resolved.version)
+                }
+                (chosen - send.toSet()).forEach { resolved ->
+                    log(
+                        "${resolved.app.name} ${resolved.version} is already on the bike, so it stays as it is.",
+                        resolved.app.id,
+                        EventLevel.OK
+                    )
+                    // The overlay still has to be allowed, or an app that is already
+                    // there comes up asking for a permission nothing granted.
+                    if (resolved.app.id == "grupetto") runCatching { adb.grantOverlay(bike) }
+                }
+                val total = send.size
+
                 // OpenPelo's setup turns “Verify apps over USB” off before installing, because
                 // on some bikes that verifier refuses every sideload. The read-back decides
-                // whether this bike actually allowed it.
-                val bike = ensureClient()
-                runCatching { adb.allowAdbInstalls(bike) }.getOrNull()?.let { verifier ->
-                    when {
-                        verifier.changed -> {
-                            // "null" is Android's word for unset, and Restore puts it back that way.
-                            if (verifier.before.isNotBlank()) {
-                                prefs.verifierBefore = verifier.before
+                // whether this bike actually allowed it. With nothing to install, the bike's
+                // own setting is better left alone.
+                if (send.isNotEmpty()) {
+                    runCatching { adb.allowAdbInstalls(bike) }.getOrNull()?.let { verifier ->
+                        when {
+                            verifier.changed -> {
+                                // "null" is Android's word for unset, and Restore puts it back that way.
+                                if (verifier.before.isNotBlank()) {
+                                    prefs.verifierBefore = verifier.before
+                                }
+                                log("Signature checks for cable installs are off.", null, EventLevel.OK)
                             }
-                            log("Signature checks for cable installs are off.", null, EventLevel.OK)
+                            verifier.off ->
+                                log("Signature checks for cable installs were already off.", null)
+                            else -> log(
+                                "The bike would not turn “Verify apps over USB” off, so a build it has already checked may still be refused.",
+                                null,
+                                EventLevel.ERROR
+                            )
                         }
-                        verifier.off ->
-                            log("Signature checks for cable installs were already off.", null)
-                        else -> log(
-                            "The bike would not turn “Verify apps over USB” off, so a build it has already checked may still be refused.",
-                            null,
-                            EventLevel.ERROR
-                        )
                     }
                 }
 
-                chosen.forEachIndexed { index, resolved ->
+                send.forEachIndexed { index, resolved ->
                     val app = resolved.app
                     try {
                         ui = ui.copy(install = ui.install.copy(stage = "Preparing ${app.name}"))
@@ -811,6 +838,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                         done = failures.isEmpty(),
                         progress = 1f,
                         stage = when {
+                            failures.isEmpty() && send.isEmpty() -> "Already up to date"
                             failures.isEmpty() -> "All done"
                             completed == 0 -> "Stopped"
                             else -> "$completed of $total installed"
@@ -819,14 +847,23 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                         skipped = failures.map { it.substringBefore(':').trim() }
                     )
                 )
-                if (summary == null) {
+                if (summary == null && send.isEmpty()) {
+                    log(
+                        "Nothing needed sending — what you chose is already on the bike.",
+                        null,
+                        EventLevel.OK
+                    )
+                } else if (summary == null) {
                     log("Everything is on the bike.", null, EventLevel.OK)
                 } else {
                     log(summary, null, EventLevel.ERROR)
                 }
                 // A skipped app is the rider's business: stay here and name it rather
-                // than sliding past it to the result page.
-                if (automatic && completed > 0 && failures.isEmpty()) finishSetup()
+                // than sliding past it to the result page. With nothing sent there is
+                // nothing to watch, so the result page is the honest place to land.
+                if (failures.isEmpty() && (send.isEmpty() || (automatic && completed > 0))) {
+                    finishSetup()
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val message = humanInstallError(error)

@@ -103,8 +103,17 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
     Spacer(Modifier.height(16.dp))
     SectionLabel("What one tap does")
     Spacer(Modifier.height(6.dp))
+    val openRideHere = info.has("dev.digitalducktape.openride.real")
+    val grupettoHere = info.has("com.spop.poverlay")
     Text(
-        "Installs OpenRide and Grupetto, and pauses Peloton's update services so a firmware push cannot undo it.",
+        when {
+            openRideHere && grupettoHere ->
+                "Both apps are already on the bike, so nothing is sent again. One tap pauses Peloton's update services so a firmware push cannot undo it."
+            openRideHere || grupettoHere ->
+                "Sends only the app the bike does not have yet, and pauses Peloton's update services so a firmware push cannot undo it."
+            else ->
+                "Installs OpenRide and Grupetto, and pauses Peloton's update services so a firmware push cannot undo it."
+        },
         style = MaterialTheme.typography.bodyLarge
     )
     Spacer(Modifier.height(6.dp))
