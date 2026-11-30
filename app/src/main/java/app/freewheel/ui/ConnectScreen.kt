@@ -339,15 +339,8 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "A code is only asked for when the bike's simpler connection is off. The cable turns that on once, and then nothing is typed again.",
+            "A code is only asked for when the bike's simpler connection is off. Type the six digits and Freewheel connects for good.",
             style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(Modifier.height(8.dp))
-        SecondaryButton(
-            text = "Use the cable instead",
-            onClick = vm::openUsbBootstrap,
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
         )
     }
 }

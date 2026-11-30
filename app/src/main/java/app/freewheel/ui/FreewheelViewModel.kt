@@ -584,9 +584,12 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val saved = SavedBike(host, port, info.model, info.build, System.currentTimeMillis())
         prefs.savedBike = saved
 
+        // A tick on an app the bike already holds would only send a build it has, so
+        // those start unticked and the rider ticks one to replace it deliberately.
         val compatible = ui.selected.filter { id ->
-            val minimum = appById(id)?.minSdk ?: 26
-            info.sdk >= minimum
+            val app = appById(id)
+            val minimum = app?.minSdk ?: 26
+            info.sdk >= minimum && (app?.packageId?.let { !info.has(it) } ?: true)
         }.toSet()
 
         ui = ui.copy(
@@ -596,7 +599,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             savedBike = saved,
             busy = null,
             notice = "Connected to ${info.model}.",
-            selected = compatible.ifEmpty { setOf("grupetto") },
+            selected = compatible,
             protectChoice = info.updatersPresent.map { it.packageId }.toSet(),
             coreChoice = info.corePresent.map { it.packageId }.toSet(),
             needsCode = false
@@ -721,8 +724,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     !(ui.bikeInfo?.has(packageId) ?: false)
                 }
                 (chosen - send.toSet()).forEach { resolved ->
+                    // Say what the bike itself reported. "1.3.0-real" against GitHub's
+                    // "v1.3.0" is the whole reason this line is worth reading.
+                    val held = resolved.app.packageId?.let { onBike[it] }
                     log(
-                        "${resolved.app.name} ${resolved.version} is already on the bike, so it stays as it is.",
+                        if (held != null) {
+                            "${resolved.app.name} is on the bike as $held, so nothing was sent."
+                        } else {
+                            "${resolved.app.name} is on the bike, but its version could not be read, so nothing was sent."
+                        },
                         resolved.app.id,
                         EventLevel.OK
                     )
