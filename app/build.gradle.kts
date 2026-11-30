@@ -12,8 +12,8 @@ android {
         applicationId = "app.freewheel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.6.7"
+        versionCode = 28
+        versionName = "0.6.8"
 
         vectorDrawables {
             useSupportLibrary = true

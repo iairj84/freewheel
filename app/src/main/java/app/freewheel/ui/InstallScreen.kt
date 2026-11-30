@@ -63,13 +63,19 @@ fun InstallScreen(vm: FreewheelViewModel) {
         onBack = if (running) null else vm::back,
         nextLabel = when {
             done -> "Finish setup"
+            failed && install.ownApk -> "Back to the apps"
             failed -> "Try again"
             else -> "Installing…"
         },
         nextEnabled = done || failed,
         busy = running,
         onNext = {
-            if (failed) vm.startInstall() else vm.go(Screen.DONE)
+            when {
+                done -> vm.go(Screen.DONE)
+                install.ownApk -> vm.go(Screen.APPS)
+                failed -> vm.startInstall()
+                else -> vm.go(Screen.DONE)
+            }
         }
     ) {
         Box(

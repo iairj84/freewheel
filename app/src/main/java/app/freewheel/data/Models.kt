@@ -190,7 +190,10 @@ data class InstallUi(
     // only way past it, so it is offered rather than buried in the log.
     val replaceWith: ReplaceOffer? = null,
     // Names that did not go on, so the screen can say which ones instead of a count.
-    val skipped: List<String> = emptyList()
+    val skipped: List<String> = emptyList(),
+    // A one-off .apk from the phone: there is no catalogue batch to retry, so the screen
+    // offers the way back to the apps instead of "Try again".
+    val ownApk: Boolean = false
 )
 
 data class ReplaceOffer(

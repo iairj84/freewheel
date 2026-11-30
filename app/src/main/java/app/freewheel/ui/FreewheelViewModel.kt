@@ -785,30 +785,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 val total = send.size
 
-                // OpenPelo's setup turns “Verify apps over USB” off before installing, because
-                // on some bikes that verifier refuses every sideload. The read-back decides
-                // whether this bike actually allowed it. With nothing to install, the bike's
-                // own setting is better left alone.
-                if (send.isNotEmpty()) {
-                    runCatching { adb.allowAdbInstalls(bike) }.getOrNull()?.let { verifier ->
-                        when {
-                            verifier.changed -> {
-                                // "null" is Android's word for unset, and Restore puts it back that way.
-                                if (verifier.before.isNotBlank()) {
-                                    prefs.verifierBefore = verifier.before
-                                }
-                                log("Signature checks for cable installs are off.", null, EventLevel.OK)
-                            }
-                            verifier.off ->
-                                log("Signature checks for cable installs were already off.", null)
-                            else -> log(
-                                "The bike would not turn “Verify apps over USB” off, so a build it has already checked may still be refused.",
-                                null,
-                                EventLevel.ERROR
-                            )
-                        }
-                    }
-                }
+                // With nothing to install, the bike's own setting is better left alone.
+                if (send.isNotEmpty()) turnOffVerifier(bike)
 
                 send.forEachIndexed { index, resolved ->
                     val app = resolved.app
@@ -1500,9 +1478,37 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * One .apk the rider picked from this phone, with no catalogue behind it: nothing to
-     * compare versions with and no promise the bike can run it. Every step says what it
-     * found, because "it may not work" is this button's whole caveat.
+     * OpenPelo's setup turns “Verify apps over USB” off before installing, because on some
+     * bikes that verifier refuses every sideload. The read-back decides whether this bike
+     * actually allowed it, and the value it had before is kept so Undo can put it back.
+     */
+    private suspend fun turnOffVerifier(bike: Kadb) {
+        runCatching { adb.allowAdbInstalls(bike) }.getOrNull()?.let { verifier ->
+            when {
+                verifier.changed -> {
+                    // "null" is Android's word for unset, and Restore puts it back that way.
+                    if (verifier.before.isNotBlank()) {
+                        prefs.verifierBefore = verifier.before
+                    }
+                    log("Signature checks for cable installs are off.", null, EventLevel.OK)
+                }
+                verifier.off ->
+                    log("Signature checks for cable installs were already off.", null)
+                else -> log(
+                    "The bike would not turn “Verify apps over USB” off, so a build it has already checked may still be refused.",
+                    null,
+                    EventLevel.ERROR
+                )
+            }
+        }
+    }
+
+    /**
+     * One .apk the rider picked from this phone, with no catalogue behind it. It goes
+     * through the same steps as a catalogue install — verifier off, the package written
+     * to the journal so Undo removes it — and it reads the file's own version and minimum
+     * Android first, so a bike too old for it is told plainly instead of failing in the
+     * middle of a transfer.
      */
     fun sendOwnApk(uri: Uri) {
         if (ui.install.running) return
@@ -1513,7 +1519,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(
             screen = Screen.INSTALL,
             error = null,
-            install = InstallUi(running = true, stage = "Reading the file…")
+            install = InstallUi(running = true, stage = "Reading the file…", ownApk = true)
         )
         viewModelScope.launch {
             val application = getApplication<Application>()
@@ -1536,11 +1542,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     target
                 }
                 val label = fileName.removeSuffix(".apk")
-                val packageId = withContext(Dispatchers.IO) {
+                val archive = withContext(Dispatchers.IO) {
                     application.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
-                        ?.packageName
                 }
-                log("$fileName comes from this phone, not from Freewheel's list.", null)
+                val packageId = archive?.packageName
+                val version = archive?.versionName
+                @Suppress("DEPRECATION")
+                val needsSdk = archive?.applicationInfo?.minSdkVersion ?: 0
+
+                log("$fileName was picked on this phone, not from Freewheel's list.", null)
                 if (packageId == null) {
                     log(
                         "Android cannot read a package name out of this file, so the bike may refuse it.",
@@ -1548,10 +1558,25 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                         EventLevel.ERROR
                     )
                 } else {
-                    log("It calls its package $packageId.", null)
+                    log("It calls its package $packageId, version ${version ?: "unstated"}.", null)
+                }
+                if (needsSdk > 0) {
+                    log("It asks for Android API $needsSdk or newer.", null)
+                }
+
+                // Asked before anything is transferred: a file built for a newer Android
+                // than the bike runs is refused whatever the connection does.
+                val bikeSdk = ui.bikeInfo?.sdk ?: 0
+                if (needsSdk > 0 && bikeSdk in 1 until needsSdk) {
+                    val bikeAndroid = ui.bikeInfo?.androidVersion ?: "an older Android"
+                    throw IOException(
+                        "$label is built for Android API $needsSdk and newer, and this bike runs Android " +
+                            "$bikeAndroid (API $bikeSdk). Nothing was sent, because the bike would refuse it."
+                    )
                 }
 
                 val bike = ensureClient()
+                turnOffVerifier(bike)
                 ui = ui.copy(install = ui.install.copy(stage = "Sending $label to the bike…"))
                 log("Sending $label to the bike…", null)
                 adb.install(bike, file)
@@ -1560,9 +1585,13 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                         "$label was sent, but Android does not list $packageId, so the bike refused it."
                     )
                 }
+                // In the journal, so Undo takes this app off the bike with everything else.
+                if (packageId != null) prefs.rememberInstalled(packageId, label)
                 log("$label installed.", null, EventLevel.OK)
                 ui = ui.copy(
                     installedApps = listOf(label),
+                    bikeVersions = if (packageId == null || version == null) ui.bikeVersions
+                    else ui.bikeVersions + (packageId to version),
                     install = ui.install.copy(
                         running = false,
                         done = true,
