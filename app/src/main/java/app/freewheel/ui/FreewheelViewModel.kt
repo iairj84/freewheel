@@ -70,6 +70,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private var scanJob: Job? = null
     private val probeMutex = Mutex()
     private val probed = mutableSetOf<String>()
+    private val classicChecked = mutableSetOf<String>()
 
     var ui by mutableStateOf(UiState())
         private set
@@ -416,6 +417,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         if (ui.scanning) return
         stopDiscovery()
         probed.clear()
+        classicChecked.clear()
         ui = ui.copy(
             scanning = true,
             endpoints = emptyList(),
@@ -427,7 +429,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
         scanJob = viewModelScope.launch {
             val ips = NetworkScanner.scan {}
-            val guessed = ips.map { Endpoint("ADB on 5555", it, 5555, EndpointKind.CONNECT) }
+            val guessed = ips.map { Endpoint("ADB on $CLASSIC_PORT", it, CLASSIC_PORT, EndpointKind.CONNECT, classic = true) }
             ui = ui.copy(
                 endpoints = (ui.endpoints + guessed).distinctBy { it.host to it.port }
             )
@@ -530,7 +532,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(
             busy = "Connecting",
             error = null,
-            notice = "Look at the bike screen. Tap Allow if Android asks."
+            notice = if (port == CLASSIC_PORT) {
+                "Trying the bike's plain debugging port. If the bike asks, tick “Always allow” and tap Allow — there is no code."
+            } else {
+                "Look at the bike screen. Tap Allow if Android asks."
+            }
         )
         runCatching { kadb?.close() }
         kadb = null
@@ -972,6 +978,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 val pairing = state.pairDevices.map {
                     Endpoint(it.name.ifBlank { "Android device" }, it.host, it.port, EndpointKind.PAIRING)
                 }
+                (paired + pairing).map { it.host }.distinct().forEach(::checkClassicPort)
                 val before = ui.endpoints
                 val all = (before + paired + pairing).distinctBy { it.host to it.port }
                 val pairingPort = ui.pairingPort.ifBlank {
@@ -1010,32 +1017,54 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * One bike can answer on several ports: the one discovery advertises while wireless
-     * debugging is on, the one typed by hand, and 5555 on bikes switched to Wi-Fi mode
-     * over the cable. Try each once instead of failing on an address that has moved.
+     * One bike can answer on several ports: the one typed or tapped, the one discovery
+     * advertises while wireless debugging is on, and the plain network-debugging port.
+     * Only the plain one never asks for a code — Android just puts an “Allow debugging?”
+     * box on the bike — so it is tried before the rider is asked for six digits, and it
+     * keeps working after the encrypted port has forgotten this phone.
      */
     private suspend fun connectFirstWorking(host: String, preferred: List<Int>) {
-        val tried = mutableSetOf<Int>()
+        val advertised = ui.endpoints
+            .filter { it.host == host && it.kind == EndpointKind.CONNECT }
+            .map { it.port }
+        val candidates = (preferred + CLASSIC_PORT + advertised).distinct()
         var last: Throwable? = null
-        var attempts = 0
-        while (attempts < 3) {
-            val advertised = ui.endpoints
-                .filter { it.host == host && it.kind == EndpointKind.CONNECT }
-                .map { it.port }
-            val next = (advertised + preferred).firstOrNull { it !in tried } ?: break
-            tried.add(next)
-            attempts += 1
+        for (port in candidates) {
+            // A closed plain port is not worth waiting on: it is the fallback, not the goal.
+            if (port == CLASSIC_PORT && candidates.size > 1 && !NetworkScanner.classicPortOpen(host)) continue
             try {
-                connectInternal(host, next)
+                connectInternal(host, port)
                 return
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 last = error
                 ui = ui.copy(busy = null)
             }
-            delay(500)
+            delay(400)
         }
         throw last ?: IOException("The bike did not answer. Check the IP and port, and that Wireless debugging is still on.")
+    }
+
+    /**
+     * Checks whether this address also answers on the plain debugging port, once per
+     * address. That route is the one that needs no code, so it belongs at the top of the
+     * list even when the sweep missed it.
+     */
+    private fun checkClassicPort(host: String) {
+        if (!classicChecked.add(host)) return
+        viewModelScope.launch {
+            if (!NetworkScanner.classicPortOpen(host)) return@launch
+            if (ui.endpoints.any { it.host == host && it.port == CLASSIC_PORT }) return@launch
+            val endpoint = Endpoint(
+                "ADB on $CLASSIC_PORT",
+                host,
+                CLASSIC_PORT,
+                EndpointKind.CONNECT,
+                classic = true
+            )
+            ui = ui.copy(endpoints = (ui.endpoints + endpoint).distinctBy { it.host to it.port })
+            probeNew()
+        }
     }
 
     private fun stopMdnsOnly() {
@@ -1074,7 +1103,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         val message = error.message ?: error.javaClass.simpleName
         return when {
             looksLikeTlsRefusal(message) ->
-                "The bike no longer trusts this phone on its encrypted debugging port. Android forgets a debugging authorisation after a week without use. On the bike, open Wireless debugging → “Pair device with pairing code” — Freewheel is already listening and fills in the address, so all that is left is the six digits. If the bike offers an “Allow debugging?” prompt instead, tap Allow."
+                "The bike no longer trusts this phone on its encrypted debugging port, and Android forgets a debugging authorisation after a week without use. Freewheel has already tried the bike's plain debugging port, which never asks for a code, so that route is off on this bike. On the bike, open Wireless debugging → “Pair device with pairing code” — Freewheel is already listening and fills in the address, so all that is left is the six digits. If the bike offers an “Allow debugging?” prompt instead, tap Allow. For a code-free connection every time, switch Wi-Fi debugging on once through the USB port (the cable step writes the plain port, which survives reboots on most bikes)."
             message.contains("authoriz", true) || message.contains("auth", true) ->
                 "The bike has not authorised this phone. Look at the bike screen and tap Allow, then try again."
             message.contains("timeout", true) || message.contains("timed out", true) ->
@@ -1112,3 +1141,6 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 }
 
 private const val ACTION_USB_PERMISSION = "app.freewheel.USB_PERMISSION"
+
+/** The plain adb port: an on-bike Allow tap, never a pairing code. */
+private const val CLASSIC_PORT = 5555

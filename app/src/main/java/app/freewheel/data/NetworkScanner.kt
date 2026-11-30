@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.net.Inet4Address
@@ -24,7 +25,7 @@ object NetworkScanner {
         if (prefix.isBlank()) return@coroutineScope emptyList()
 
         val found = Collections.synchronizedList(mutableListOf<String>())
-        val gate = Semaphore(28)
+        val gate = Semaphore(48)
 
         (1..254).map { host ->
             async(Dispatchers.IO) {
@@ -41,9 +42,16 @@ object NetworkScanner {
         found.sortedBy { it.substringAfterLast('.').toIntOrNull() ?: 0 }
     }
 
+    /**
+     * Whether one address answers on the plain network-debugging port. Cheap enough to
+     * ask about every address discovery finds, so the no-code route is never missed
+     * because the sweep was a little too quick for this Wi-Fi.
+     */
+    suspend fun classicPortOpen(ip: String): Boolean = withContext(Dispatchers.IO) { adbPortOpen(ip) }
+
     private fun adbPortOpen(ip: String): Boolean = runCatching {
         Socket().use { socket ->
-            socket.connect(InetSocketAddress(ip, 5555), 260)
+            socket.connect(InetSocketAddress(ip, 5555), 400)
         }
     }.isSuccess
 

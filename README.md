@@ -18,9 +18,11 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   computer running `adb tcpip 5555` is the fallback, and the app shows those
   commands on the same screen.
 - **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
-  only Peloton tablets. Tapping one connects; a six-digit code appears only when
-  the bike is in Android 11 wireless-debugging mode, and the pairing port is
-  discovered for you.
+  only Peloton tablets. Tapping one connects. The plain debugging port (5555) is
+  tried first on every attempt: that route asks for one Allow tap on the bike and
+  never for a code. The six digits appear only when that port is off, which is
+  Android 11's wireless-debugging default, and its pairing port is discovered for
+  you.
 - **Installs apps.** Downloads each release to the phone and hands it to the
   bike, verifying with `pm path` that it actually landed. Catalog: OpenRide,
   Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store, Lawnchair.
@@ -93,6 +95,11 @@ pairing service at that moment, fills the pairing address in by itself as soon a
 the dialog opens on the bike, and asks only for the six digits. Once paired it
 reconnects on whichever port the bike advertises, because wireless debugging picks
 a new one each time it is switched on.
+
+Before any of that, every attempt tries the plain network-debugging port. It is
+the only route that never wants a code — Android just shows its "Allow debugging?"
+box on the bike — so a bike that still answers on 5555 gets back in with one tap
+even when its encrypted port has forgotten this phone.
 
 For the cable step, kadb's USB transport is internal, so `data/usb/` carries a
 small standalone client: the 24-byte ADB header, CNXN, AUTH (RSA PKCS#1 v1.5 over

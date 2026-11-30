@@ -170,7 +170,7 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "Freewheel checks every address on this Wi-Fi, asks each one what it is, then keeps listening while this screen is open. Tap the bike it finds — the address and port look after themselves.",
+            "Freewheel checks every address on this Wi-Fi, asks each one what it is, then keeps listening while this screen is open. It tries the bike's plain debugging port first, which only needs an Allow tap on the bike — a code appears only when that port is off.",
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(12.dp))
@@ -208,7 +208,9 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
     }
 
     val bikes = ui.endpoints.filter { it.peloton == true }
+        .sortedWith(compareBy({ !it.classic }, { it.port }))
     val unconfirmed = ui.endpoints.filter { it.peloton == null }
+        .sortedWith(compareBy({ !it.classic }, { it.port }))
     val hidden = ui.endpoints.count { it.peloton == false }
     // A bike that has not approved this phone cannot identify itself, so those stay
     // visible until at least one confirmed bike is on screen.
@@ -339,7 +341,7 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Newer bikes on Android 11 use Apple-style wireless debugging instead, which swaps one dialog for one six-digit code, valid for a few minutes. Freewheel finds the bike's pairing address by itself, so the code is the only thing left to type — and only while that dialog is open.",
+            "Android 11's wireless debugging replaces that dialog with a six-digit code. Freewheel only asks for one after the plain port has failed to answer, and it fills in the bike's pairing address by itself, so the code is the only thing left to type — and only while that dialog is open.",
             style = MaterialTheme.typography.bodyMedium
         )
     }
@@ -401,6 +403,7 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
     }
     val badge = when {
         pairing -> "Pair" to Orange
+        endpoint.classic -> "No code" to Moss
         endpoint.peloton == true -> "Peloton" to Moss
         else -> "ADB" to Muted
     }
@@ -437,6 +440,12 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
                     color = Muted
                 )
             )
+            if (endpoint.classic) {
+                Text(
+                    "Plain port — tap Allow on the bike, no code.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = Moss)
+                )
+            }
         }
         Pill(badge.first, badge.second)
         Spacer(Modifier.width(8.dp))

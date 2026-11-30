@@ -60,7 +60,9 @@ data class Endpoint(
     val kind: EndpointKind,
     val model: String? = null,
     // null = answered nothing yet (usually "not approved on the device")
-    val peloton: Boolean? = null
+    val peloton: Boolean? = null,
+    /** The plain network-debugging port, which asks for an Allow tap and never a code. */
+    val classic: Boolean = false
 )
 
 data class HomeChoice(
