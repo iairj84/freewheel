@@ -2,11 +2,10 @@ package app.freewheel.data
 
 enum class Screen(val index: Int, val label: String) {
     WELCOME(0, "Start"),
-    PREPARE(1, "Your bike"),
-    CONNECT(2, "Connect"),
-    APPS(3, "Apps"),
-    INSTALL(4, "Install"),
-    DONE(5, "Ride")
+    CONNECT(1, "Connect"),
+    APPS(2, "Apps"),
+    INSTALL(3, "Install"),
+    DONE(4, "Ride")
 }
 
 enum class BikeChoice(

@@ -95,7 +95,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
         Text("Keep it yours.", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Two things stand between you and a bike that runs your apps: Peloton's own app, which holds the sensors and the screen, and its update services, which can replace what you just installed. Both are optional, reversible, and touch only the packages below.",
+            "Peloton's own app keeps the numbers to itself, and its update services can replace what you just installed. Turning both off is optional, and either can be undone.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
@@ -186,7 +186,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
                         onToggle = { vm.toggleCore(app.packageId) },
                         enabled = homeReady,
                         title = app.label,
-                        subtitle = app.packageId,
+                        subtitle = "The app that holds the numbers",
                         trailing = if (ui.coreDone) "OFF" else null
                     )
                 }
@@ -201,7 +201,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
                         checked = updater.packageId in ui.protectChoice,
                         onToggle = { vm.toggleProtect(updater.packageId) },
                         title = updater.label,
-                        subtitle = updater.packageId,
+                        subtitle = "Pauses firmware updates",
                         trailing = if (ui.protectionDone) "OFF" else null
                     )
                 }
@@ -222,7 +222,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
                 text = if (ui.protectionDone) {
                     "Changes applied"
                 } else {
-                    "Turn off $chosen selected"
+                    "Turn off what's selected"
                 },
                 onClick = vm::protect,
                 enabled = chosen > 0 &&

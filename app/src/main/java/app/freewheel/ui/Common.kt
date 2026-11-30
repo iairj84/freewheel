@@ -78,7 +78,7 @@ fun BrandHeader(step: Screen, connected: Boolean, status: String) {
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                "STEP 0${step.index}/06",
+                "STEP 0${step.index + 1}/0${Screen.entries.size}",
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted
             )

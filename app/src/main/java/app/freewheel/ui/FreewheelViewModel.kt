@@ -73,6 +73,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     private val probeMutex = Mutex()
     private val probed = mutableSetOf<String>()
     private val classicChecked = mutableSetOf<String>()
+    private var autoConnecting = false
+    // One tap on "Set up my bike" runs the install and then the switches by itself.
+    private var autoSetup = false
+    // The rider tapped before the app catalogue finished resolving; run it when it lands.
+    private var pendingSetup = false
 
     var ui by mutableStateOf(UiState())
         private set
@@ -96,14 +101,18 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         // Discovery belongs to the Connect screen; leaving it stops the listener.
         if (screen != Screen.CONNECT) stopDiscovery()
         ui = ui.copy(screen = screen, error = null)
+        // Arriving at Connect is the start signal: no scanning button to find first. A bike
+        // set up before is tried straight away, because that is almost always the same one.
+        if (screen == Screen.CONNECT && !ui.connected && !ui.scanning) {
+            if (ui.savedBike != null) connectSaved() else scan()
+        }
     }
 
     fun back() {
         if (ui.install.running) return
         val previous = when (ui.screen) {
             Screen.WELCOME -> Screen.WELCOME
-            Screen.PREPARE -> Screen.WELCOME
-            Screen.CONNECT -> Screen.PREPARE
+            Screen.CONNECT -> Screen.WELCOME
             Screen.APPS -> Screen.CONNECT
             Screen.INSTALL -> Screen.APPS
             Screen.DONE -> Screen.APPS
@@ -420,6 +429,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         stopDiscovery()
         probed.clear()
         classicChecked.clear()
+        autoConnecting = false
         ui = ui.copy(
             scanning = true,
             endpoints = emptyList(),
@@ -438,6 +448,17 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             // Ask every address who it is before the list is shown.
             probeNew()
             ui = ui.copy(scanning = false)
+
+            // One bike and nothing else: the rider should not have to tap it.
+            val onlyBike = ui.endpoints.filter { it.peloton == true && it.kind == EndpointKind.CONNECT }
+            if (!ui.connected && onlyBike.size == 1 && !autoConnecting) {
+                autoConnecting = true
+                val bike = onlyBike.first()
+                ui = ui.copy(notice = "Found ${bike.model?.takeIf { it.isNotBlank() } ?: "your bike"}. Connecting…")
+                connectEndpoint(bike)
+                return@launch
+            }
+
             val bikes = ui.endpoints.count { it.peloton == true }
             val others = ui.endpoints.count { it.peloton == false }
             when {
@@ -612,9 +633,20 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val resolved = APPS.map { catalog.resolve(it) }
                 ui = ui.copy(catalog = resolved, catalogLoading = false)
+                if (pendingSetup) {
+                    pendingSetup = false
+                    setUpEverything()
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                ui = ui.copy(catalogLoading = false, catalogError = humanError(error))
+                val wasPending = pendingSetup
+                pendingSetup = false
+                val message = humanError(error)
+                ui = ui.copy(
+                    catalogLoading = false,
+                    catalogError = message,
+                    error = if (wasPending) "Could not check the newest app versions. $message" else ui.error
+                )
             }
         }
     }
@@ -656,6 +688,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         viewModelScope.launch {
+            val automatic = autoSetup
+            autoSetup = false
             val directory = File(getApplication<Application>().cacheDir, "apks").apply { mkdirs() }
             val total = chosen.size
             val failures = mutableListOf<String>()
@@ -779,6 +813,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 } else {
                     log(summary, null, EventLevel.ERROR)
                 }
+                if (automatic && completed > 0) finishSetup()
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val message = humanInstallError(error)
@@ -839,6 +874,50 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
         }
+    }
+
+    /**
+     * The only button most riders should ever need: the two apps this exists for, then the
+     * switches that let them work. The install screen carries the progress; nothing here
+     * asks a question, and anything unsafe is left alone with a sentence saying why.
+     */
+    fun setUpEverything() {
+        if (ui.install.running || ui.busy != null) return
+        if (!ui.connected) {
+            ui = ui.copy(error = "Find the bike first — tap the one Freewheel lists.")
+            return
+        }
+        // The app catalogue is resolved on connect; a fast tap has to wait for it rather
+        // than fail with "choose an app" when the rider chose nothing.
+        if (ui.catalogLoading) return
+        if (ui.catalog.isEmpty()) {
+            pendingSetup = true
+            ui = ui.copy(notice = "Checking the newest app versions first…")
+            loadCatalog()
+            return
+        }
+
+        ui = ui.copy(selected = ui.selected + setOf("openride", "grupetto"), error = null)
+        autoSetup = true
+        startInstall()
+    }
+
+    /**
+     * Runs after the one-tap install: pause the update services, and turn Peloton's app off
+     * only when the bike already starts somewhere else. A bike that boots into Peloton's
+     * app keeps it, and the last screen says so in one line instead of a warning wall.
+     */
+    private fun finishSetup() {
+        val info = ui.bikeInfo
+        val updaters = info?.updatersPresent.orEmpty().map { it.packageId }.toSet()
+        val core = if (info?.hasOtherHome == true) {
+            info.corePresent.map { it.packageId }.toSet()
+        } else {
+            emptySet()
+        }
+        ui = ui.copy(protectChoice = updaters, coreChoice = core)
+        if (updaters.isNotEmpty() || core.isNotEmpty()) protect()
+        go(Screen.DONE)
     }
 
     fun toggleProtect(packageId: String) {

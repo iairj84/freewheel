@@ -1,6 +1,5 @@
 package app.freewheel.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,15 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,32 +40,38 @@ import app.freewheel.data.PlainPortResult
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
 
+/**
+ * Two states, one action each. While searching, there is nothing to configure: the scan
+ * starts on arrival and a lone bike connects itself. Once connected, the whole setup is
+ * one button — everything else on this screen is either a fallback or a way to see more.
+ */
 @Composable
 fun ConnectScreen(vm: FreewheelViewModel) {
     val ui = vm.ui
+    val busy = ui.busy != null
 
     ManualScaffold(
         step = Screen.CONNECT,
-        title = if (ui.connected) "Meet your" else "Find your",
-        accent = if (ui.connected) "bike." else "bike on Wi-Fi.",
+        title = if (ui.connected) "Your bike," else "Finding",
+        accent = if (ui.connected) "ready to go." else "your bike.",
         subtitle = if (ui.connected) {
-            "This is what Freewheel sees. Nothing has been changed yet."
+            "Nothing has been changed yet. One tap does the usual setup, and the last screen undoes it."
         } else {
-            "Same Wi-Fi, screen awake. Tap the bike you find — most bikes need nothing typed at all."
+            "Phone and bike on the same Wi-Fi, bike screen awake. No codes or addresses to type — Freewheel sorts that out."
         },
         connected = ui.connected,
         status = statusText(ui),
         onBack = vm::back,
-        nextLabel = "Choose apps",
-        nextEnabled = ui.connected,
-        busy = ui.busy != null,
-        onNext = { vm.go(Screen.APPS) }
+        nextLabel = when {
+            ui.connected -> "Set up my bike"
+            ui.scanning -> "Looking…"
+            else -> "Look again"
+        },
+        nextEnabled = if (ui.connected) !busy && !ui.install.running else !ui.scanning && !busy,
+        busy = busy,
+        onNext = { if (ui.connected) vm.setUpEverything() else vm.scan() }
     ) {
-        if (ui.connected) {
-            ConnectedContent(ui, vm)
-        } else {
-            ConnectionForm(ui, vm)
-        }
+        if (ui.connected) ConnectedContent(ui, vm) else SearchingContent(ui, vm)
     }
 }
 
@@ -75,70 +81,53 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
 
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(Moss, CircleShape)
-            )
+            Box(Modifier.size(8.dp).background(Moss, CircleShape))
             Spacer(Modifier.width(7.dp))
             SectionLabel("Connected", Moss)
             Spacer(Modifier.weight(1f))
-            Pill("ADB", Moss)
+            Pill("Ready", Moss)
         }
         Spacer(Modifier.height(8.dp))
         Text(info.model, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(2.dp))
-        Text(
-            "Android ${info.androidVersion} · SDK ${info.sdk}",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = Line)
-        LabelValue("Address", "${ui.host}:${ui.port}")
-        LabelValue("Build", info.build)
-        LabelValue("Home app", info.homeApp)
-        if (info.storageTotalGb != null) {
-            LabelValue(
-                "Storage",
-                "${info.storageUsedGb} of ${info.storageTotalGb} GB used"
-            )
+        Text("Android ${info.androidVersion}", style = MaterialTheme.typography.bodyMedium)
+        if (info.has("dev.digitalducktape.openride.real") || info.has("com.spop.poverlay")) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (info.has("dev.digitalducktape.openride.real")) Pill("OpenRide already here", Moss)
+                if (info.has("com.spop.poverlay")) Pill("Grupetto already here", Moss)
+            }
         }
     }
 
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (info.has("dev.digitalducktape.openride.real")) Pill("OpenRide", Moss)
-        if (info.has("com.spop.poverlay")) Pill("Grupetto", Moss)
-        if (info.corePresent.isNotEmpty()) Pill("Peloton app present", Orange)
-        if (info.updatersPresent.isNotEmpty()) Pill("Updater present", Amber)
-    }
-
-    Spacer(Modifier.height(12.dp))
-    PlainPortPanel(ui.plainPortChecking, ui.plainPort, vm)
-
-    Spacer(Modifier.height(18.dp))
-    SectionLabel("What happens next")
+    Spacer(Modifier.height(16.dp))
+    SectionLabel("What one tap does")
     Spacer(Modifier.height(6.dp))
     Text(
-        "Pick apps, send them over Wi-Fi, then decide whether to turn off Peloton's own app and update services. You can undo both from the last screen.",
+        "Installs OpenRide and Grupetto, and pauses Peloton's update services so a firmware push cannot undo it.",
         style = MaterialTheme.typography.bodyLarge
     )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        if (info.hasOtherHome) {
+            "It also turns Peloton's own app off — the bike already starts into something else, so nothing is left blank."
+        } else {
+            "It leaves Peloton's own app on, because that is what the bike starts into; turning it off now would leave a blank screen. OpenRide's own switch for the home screen is the one step it cannot do for you."
+        },
+        style = MaterialTheme.typography.bodyMedium
+    )
 
-    Spacer(Modifier.height(14.dp))
-    OutlinedButton(
-        onClick = { vm.go(Screen.DONE) },
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(2.dp),
-        border = BorderStroke(1.dp, LineDark),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
-    ) {
-        Text(
-            "SKIP AHEAD — JUST TURN THINGS OFF",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-        )
-    }
+    Spacer(Modifier.height(16.dp))
+    AfterRestart(ui, vm)
 
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(16.dp))
+    SecondaryButton(
+        text = "Choose the apps myself",
+        onClick = { vm.go(Screen.APPS) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(6.dp))
     TextButton(onClick = vm::forgetBike) {
         Text(
             "FORGET THIS BIKE",
@@ -148,16 +137,12 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
     }
 }
 
-/**
- * Whether the bike will keep port 5555 after a reboot. The app asks on every successful
- * connection, so this is a report of what the bike just said, not a preference.
- */
+/** Whether the bike keeps its connection after a restart, in one sentence and no jargon. */
 @Composable
-private fun PlainPortPanel(
-    checking: Boolean,
-    result: PlainPortResult?,
-    vm: FreewheelViewModel
-) {
+private fun AfterRestart(ui: UiState, vm: FreewheelViewModel) {
+    val result: PlainPortResult? = ui.plainPort
+    if (!ui.plainPortChecking && result == null) return
+
     val accepted = result?.accepted == true
     Panel(
         borderColor = when {
@@ -171,34 +156,23 @@ private fun PlainPortPanel(
             else -> Paper2
         }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(
-                "Plain port after a reboot",
-                if (accepted) Moss else Amber
-            )
-            Spacer(Modifier.weight(1f))
-            when {
-                checking -> Pill("Checking", Amber)
-                accepted -> Pill("No code", Moss)
-                result != null -> Pill("Refused", Orange)
-            }
-        }
+        SectionLabel(
+            "After a restart",
+            if (accepted) Moss else Amber
+        )
         Spacer(Modifier.height(5.dp))
         Text(
             when {
-                checking ->
-                    "Asking the bike to keep its plain debugging port, 5555, after a reboot…"
+                ui.plainPortChecking ->
+                    "Asking the bike whether it will remember this connection…"
                 accepted ->
-                    "The bike accepted it. Port 5555 comes back with the bike at boot, so after a restart you connect with an Allow tap — no code, no cable."
-                else -> {
-                    val why = result?.detail?.takeIf { it.isNotBlank() }
-                        ?: "it gave no reason"
-                    "The bike refused it — $why. Android therefore still drops Wi-Fi debugging when the bike restarts, and the plain port with it. The cable step writes it again in seconds: after that, a reboot just means repeating the cable."
-                }
+                    "This bike remembers it. If it restarts, one Allow tap on its screen is all it takes — no code, no cable."
+                else ->
+                    "This bike forgets the connection when it restarts. The cable brings it back in about ten seconds, and there is no computer involved."
             },
             style = MaterialTheme.typography.bodyMedium
         )
-        if (!checking && result != null && !accepted) {
+        if (result != null && !accepted) {
             Spacer(Modifier.height(10.dp))
             SecondaryButton(
                 text = "Use the cable",
@@ -210,8 +184,8 @@ private fun PlainPortPanel(
 }
 
 @Composable
-private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
-    val busy = ui.busy != null
+private fun SearchingContent(ui: UiState, vm: FreewheelViewModel) {
+    var showAddress by remember { mutableStateOf(false) }
 
     if (ui.error != null) {
         MessageBanner(ui.error, true)
@@ -221,32 +195,21 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
         Spacer(Modifier.height(12.dp))
     }
 
-    Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Find it")
-            Spacer(Modifier.weight(1f))
-            if (ui.scanning) {
+    if (ui.scanning) {
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp),
+                    modifier = Modifier.size(14.dp),
                     strokeWidth = 1.5.dp,
                     color = Orange
                 )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Looking for your bike", style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp))
+                    Spacer(Modifier.height(2.dp))
+                    Text("About ten seconds. Keep the bike's screen awake.", style = MaterialTheme.typography.bodyMedium)
+                }
             }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "Freewheel checks every address on this Wi-Fi, asks each one what it is, then keeps listening while this screen is open. It tries the bike's plain debugging port first, which only needs an Allow tap on the bike — a code appears only when that port is off.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton(
-            text = if (ui.scanning) "Scanning…" else "Scan this Wi-Fi",
-            onClick = vm::scan,
-            enabled = !busy && !ui.scanning,
-            busy = ui.scanning,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (ui.scanning) {
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(2.dp),
@@ -254,15 +217,39 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
                 trackColor = Line
             )
         }
+        Spacer(Modifier.height(12.dp))
     }
 
-    Spacer(Modifier.height(12.dp))
+    val bikes = ui.endpoints
+        .filter { it.peloton != false }
+        .sortedWith(compareBy({ it.peloton != true }, { !it.classic }, { it.port }))
+
+    if (bikes.isNotEmpty()) {
+        SectionLabel("On this Wi-Fi")
+        Spacer(Modifier.height(6.dp))
+        bikes.forEach { endpoint ->
+            BikeRow(endpoint) { vm.connectEndpoint(endpoint) }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+
+    if (ui.needsCode) {
+        Spacer(Modifier.height(6.dp))
+        PairingPanel(ui, vm)
+    }
+
+    Spacer(Modifier.height(16.dp))
     Panel(borderColor = Amber.copy(alpha = 0.55f), background = Color(0xFFFBF1DF)) {
-        SectionLabel("Nothing to pair with?", Amber)
+        SectionLabel("Nothing showed up?", Amber)
         Spacer(Modifier.height(5.dp))
         Text(
-            "Bike and Bike+ have no pairing-code screen, so they never appear here until Wi-Fi debugging is switched on through the USB port once. A USB-C to micro-B data cable and this phone do it — no computer.",
+            "On the bike, tap the very top or bottom-right corner of the screen, then Settings → System → About tablet → tap Build number seven times. Go back to Developer options and switch on USB debugging. Bikes on Android 11 also have a Wireless debugging switch — turn that on too.",
             style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "The original Bike and Bike+ have no wireless screen at all. They need the cable once, and this does that part from the phone.",
+            style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(10.dp))
         SecondaryButton(
@@ -270,145 +257,31 @@ private fun ConnectionForm(ui: UiState, vm: FreewheelViewModel) {
             onClick = vm::openUsbBootstrap,
             modifier = Modifier.fillMaxWidth()
         )
-    }
 
-    val bikes = ui.endpoints.filter { it.peloton == true }
-        .sortedWith(compareBy({ !it.classic }, { it.port }))
-    val unconfirmed = ui.endpoints.filter { it.peloton == null }
-        .sortedWith(compareBy({ !it.classic }, { it.port }))
-    val hidden = ui.endpoints.count { it.peloton == false }
-    // A bike that has not approved this phone cannot identify itself, so those stay
-    // visible until at least one confirmed bike is on screen.
-    val showUnconfirmed = bikes.isEmpty()
-
-    if (bikes.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        SectionLabel("Bikes on this Wi-Fi")
-        Spacer(Modifier.height(6.dp))
-        bikes.forEach { endpoint ->
-            EndpointRow(endpoint, onClick = { vm.connectEndpoint(endpoint) })
-            Spacer(Modifier.height(6.dp))
-        }
-    }
-
-    if (showUnconfirmed && unconfirmed.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        SectionLabel("Found on this network")
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "These answer Android debugging but have not approved this phone, so they cannot say what they are yet.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(Modifier.height(6.dp))
-        unconfirmed.forEach { endpoint ->
-            EndpointRow(endpoint, onClick = { vm.connectEndpoint(endpoint) })
-            Spacer(Modifier.height(6.dp))
-        }
-    }
-
-    if (hidden > 0) {
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "$hidden other ${if (hidden == 1) "device" else "devices"} on this Wi-Fi answered but ${if (hidden == 1) "is" else "are"} not a Peloton, so ${if (hidden == 1) "it is" else "they are"} hidden.",
-            style = MaterialTheme.typography.bodySmall.copy(color = Muted)
-        )
-    }
-
-    if (ui.needsCode) {
-        Spacer(Modifier.height(12.dp))
-        PairingPanel(ui, vm)
-    }
-
-    Spacer(Modifier.height(18.dp))
-    SectionLabel("By address")
-    Spacer(Modifier.height(5.dp))
-    Text(
-        "Only if the scan finds nothing. The port stays at 5555 unless the bike advertised another one.",
-        style = MaterialTheme.typography.bodyMedium
-    )
-    Spacer(Modifier.height(12.dp))
-
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field(
-            label = "Bike IP address",
-            value = ui.host,
-            onValueChange = vm::updateHost,
-            placeholder = "192.168.1.42",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(2f)
-        )
-        Field(
-            label = "Port",
-            value = ui.port,
-            onValueChange = vm::updatePort,
-            placeholder = "5555",
-            keyboardType = KeyboardType.Number,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    Spacer(Modifier.height(14.dp))
-    PrimaryButton(
-        text = "Connect",
-        onClick = vm::connect,
-        enabled = !busy && ui.host.isNotBlank(),
-        busy = ui.busy == "Connecting",
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    if (ui.savedBike != null) {
-        Spacer(Modifier.height(18.dp))
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Last connected")
-                Spacer(Modifier.weight(1f))
-                Pill("Saved")
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(ui.savedBike.model, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { showAddress = !showAddress }) {
             Text(
-                "${ui.savedBike.host}:${ui.savedBike.port}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp
-                )
+                if (showAddress) "HIDE THE ADDRESS" else "TYPE THE ADDRESS INSTEAD",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Ink
+            )
+        }
+        if (showAddress) {
+            Field(
+                label = "Bike's IP address",
+                value = ui.host,
+                onValueChange = vm::updateHost,
+                placeholder = "192.168.1.42",
+                keyboardType = KeyboardType.Decimal
             )
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
-                text = "Connect to this bike",
-                onClick = vm::connectSaved,
-                enabled = !busy,
+                text = "Connect",
+                onClick = vm::connect,
+                enabled = !ui.scanning && ui.host.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             )
-            if (ui.tcpipBefore) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Set this bike up over the cable before? Android forgets Wi-Fi mode when the bike reboots, so if it will not answer, repeat the cable step.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Spacer(Modifier.height(6.dp))
-                SecondaryButton(
-                    text = "Repeat the cable step",
-                    onClick = vm::openUsbBootstrap,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
-    }
-
-    Spacer(Modifier.height(18.dp))
-    Panel(borderColor = Line) {
-        SectionLabel("Why a code sometimes appears")
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "Turning on debugging on the bike is usually enough: Freewheel connects and Android shows an “Allow USB debugging?” dialog on the bike — tick “Always allow” and tap Allow. That dialog is the only approval most bikes need.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Android 11's wireless debugging replaces that dialog with a six-digit code. Freewheel only asks for one after the plain port has failed to answer, and it fills in the bike's pairing address by itself, so the code is the only thing left to type — and only while that dialog is open.",
-            style = MaterialTheme.typography.bodyMedium
-        )
     }
 }
 
@@ -420,27 +293,19 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
         borderColor = Orange.copy(alpha = 0.45f),
         background = Color(0xFFFBF1DF)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Pairing code", Orange)
-            Spacer(Modifier.weight(1f))
-            if (ui.pairingPort.isNotBlank()) {
-                Pill("Port ${ui.pairingPort}", Orange)
-            } else {
-                Pill("Listening", Amber)
-            }
-        }
+        SectionLabel("The bike wants a code", Orange)
         Spacer(Modifier.height(5.dp))
         Text(
             if (ui.pairingPort.isBlank()) {
-                "On the bike, open Settings → Wireless debugging → “Pair device with pairing code”. Freewheel is listening on this Wi-Fi and fills the address in the moment that dialog opens."
+                "Open Settings → Wireless debugging on the bike and tap “Pair device with pairing code”. Freewheel fills the address in the moment that window appears."
             } else {
-                "The bike's pairing address is filled in. Type the six digits shown on the bike's screen."
+                "Type the six digits the bike is showing. The address is already filled in for you."
             },
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(10.dp))
         Field(
-            label = "Six-digit code",
+            label = "Six digits",
             value = ui.code,
             onValueChange = vm::updateCode,
             placeholder = "000000",
@@ -448,15 +313,15 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
         )
         Spacer(Modifier.height(10.dp))
         PrimaryButton(
-            text = "Pair and connect",
+            text = "Connect",
             onClick = vm::pairAndConnect,
             enabled = !busy && ui.pairingPort.isNotBlank() && ui.code.length == 6,
             busy = ui.busy == "Pairing",
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
-            "Codes come from Android 11's wireless debugging, and only because the bike's plain port is off. The cable step switches that port on once: after it, a connection needs an Allow tap and nothing typed. Android drops Wi-Fi debugging when the bike reboots, and the same step brings it back.",
+            "A code is only asked for when the bike's simpler connection is off. The cable turns that on once, and then nothing is typed again.",
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(8.dp))
@@ -470,27 +335,28 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
 }
 
 @Composable
-private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
+private fun BikeRow(endpoint: Endpoint, onClick: () -> Unit) {
     val pairing = endpoint.kind == EndpointKind.PAIRING
     val title = when {
-        pairing -> "Waiting for a code"
-        endpoint.peloton == true -> endpoint.model?.takeIf { it.isNotBlank() } ?: "Peloton bike"
-        endpoint.peloton == false -> endpoint.model?.takeIf { it.isNotBlank() } ?: "Another Android device"
-        else -> "Android device"
+        pairing -> "The bike is showing six digits"
+        !endpoint.model.isNullOrBlank() -> endpoint.model
+        endpoint.peloton == true -> "Peloton bike"
+        else -> "A device on this Wi-Fi"
     }
     val badge = when {
-        pairing -> "Pair" to Orange
+        pairing -> "Tap to pair" to Orange
         endpoint.classic -> "No code" to Moss
         endpoint.peloton == true -> "Peloton" to Moss
-        else -> "ADB" to Muted
+        else -> "Device" to Muted
     }
+
     Row(
         Modifier
             .fillMaxWidth()
             .border(1.dp, Line, RoundedCornerShape(2.dp))
             .background(Paper2)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -510,19 +376,9 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "${endpoint.host}:${endpoint.port}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = Muted
-                )
+                if (pairing) "Pairing window is open" else "Tap to connect",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = Muted)
             )
-            if (endpoint.classic) {
-                Text(
-                    "Plain port — tap Allow on the bike, no code.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, color = Moss)
-                )
-            }
         }
         Pill(badge.first, badge.second)
         Spacer(Modifier.width(8.dp))
@@ -531,29 +387,6 @@ private fun EndpointRow(endpoint: Endpoint, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall.copy(
                 color = Ink,
                 fontWeight = FontWeight.Bold
-            )
-        )
-    }
-}
-
-@Composable
-private fun LabelValue(label: String, value: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 9.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            label.uppercase(),
-            modifier = Modifier.width(92.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted
-        )
-        Text(
-            value,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
-                color = Ink
             )
         )
     }

@@ -19,8 +19,14 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   screen says whether it agreed. If it refused, repeat the cable step after a
   restart. A computer running `adb tcpip 5555` is the fallback, and the app shows
   those commands on the same screen.
-- **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
-  only Peloton tablets. Tapping one connects. The plain debugging port (5555) is
+- **One tap does the setup.** **Set up my bike** installs OpenRide and Grupetto,
+  pauses Peloton's update services, and turns Peloton's app off when the bike
+  already starts into another launcher — and leaves it on, with one sentence
+  saying why, when it doesn't. Every change is undoable from the last screen.
+- **Finds the bike by itself.** Opening the connect screen starts the scan, a
+  lone bike connects without a tap, and a bike set up before is tried straight
+  away. Only Peloton tablets are listed, and no port or code is typed unless the
+  bike asks for one. The plain debugging port (5555) is
   checked and tried before anything else on every attempt, whatever was tapped:
   that route asks for one Allow tap on the bike and never for a code. The six
   digits appear only when that port is off, which is Android 11's
