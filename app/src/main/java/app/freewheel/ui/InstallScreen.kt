@@ -128,7 +128,8 @@ fun InstallScreen(vm: FreewheelViewModel) {
         SectionLabel("Transfer log")
         Spacer(Modifier.height(6.dp))
         InstallLog(ui)
-        Spacer(Modifier.height(12.dp))
+        ShareLogButton(vm, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
 
         if (failed) {
             MessageBanner(install.error ?: "The install stopped.", true)

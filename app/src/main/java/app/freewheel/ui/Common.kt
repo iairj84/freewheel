@@ -1,5 +1,6 @@
 package app.freewheel.ui
 
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.freewheel.BuildConfig
 import app.freewheel.data.Screen
 
 @Composable
@@ -441,6 +444,34 @@ fun BikeGlyph(modifier: Modifier = Modifier) {
             Offset(w * 0.04f, h * 0.92f),
             Offset(w * 0.96f, h * 0.92f),
             strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+/**
+ * Hands the run report to any app on the phone — mail, messages, a note. The bike that
+ * goes wrong is not the one this app was written on, so the log has to travel.
+ */
+@Composable
+fun ShareLogButton(vm: FreewheelViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Freewheel ${BuildConfig.VERSION_NAME} run report")
+                putExtra(Intent.EXTRA_TEXT, vm.buildRunReport())
+            }
+            context.startActivity(Intent.createChooser(send, "Share the log"))
+        },
+        modifier = modifier
+    ) {
+        Text(
+            "SHARE THIS LOG",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = Ink,
+                fontWeight = FontWeight.Bold
+            )
         )
     }
 }

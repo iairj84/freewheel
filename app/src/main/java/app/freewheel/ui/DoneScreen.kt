@@ -182,6 +182,9 @@ fun DoneScreen(vm: FreewheelViewModel) {
             )
         }
 
+        Spacer(Modifier.height(4.dp))
+        ShareLogButton(vm, Modifier.fillMaxWidth())
+
         Spacer(Modifier.height(18.dp))
         Text(
             "Freewheel is an independent tool, not made by or endorsed by Peloton. A future Peloton update could undo any of this.",

@@ -863,6 +863,9 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
 
+                // Whatever the batch did, the bike's own setting goes back now.
+                runCatching { putVerifierBack(bike) }
+
                 val summary = when {
                     failures.isEmpty() -> null
                     completed == 0 -> "Nothing installed. ${failures.joinToString(" ")}"
@@ -903,6 +906,8 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                // A run that stops partway must not leave the verifier off either.
+                runCatching { kadb?.let { putVerifierBack(it) } }
                 val message = humanInstallError(error)
                 log(message, null, EventLevel.ERROR)
                 ui = ui.copy(
@@ -1504,6 +1509,27 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
+     * The verifier is the bike's setting, not Freewheel's. Leaving it off after the batch
+     * is a security change nobody agreed to, so it goes back as soon as the installs are
+     * done — whether they finished or stopped partway. The journal keeps it only when the
+     * bike refuses to put it back, and Undo tries again then.
+     */
+    private suspend fun putVerifierBack(bike: Kadb) {
+        val before = prefs.verifierBefore ?: return
+        val restored = runCatching { adb.restoreVerifier(bike, before) }.getOrDefault(false)
+        if (restored) {
+            prefs.verifierBefore = null
+            log("Signature checks for cable installs are back on, as the bike had them.", null, EventLevel.OK)
+        } else {
+            log(
+                "The bike would not put “Verify apps over USB” back on its own. Undo still tries.",
+                null,
+                EventLevel.ERROR
+            )
+        }
+    }
+
+    /**
      * One .apk the rider picked from this phone, with no catalogue behind it. It goes
      * through the same steps as a catalogue install — verifier off, the package written
      * to the journal so Undo removes it — and it reads the file's own version and minimum
@@ -1588,6 +1614,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 // In the journal, so Undo takes this app off the bike with everything else.
                 if (packageId != null) prefs.rememberInstalled(packageId, label)
                 log("$label installed.", null, EventLevel.OK)
+                runCatching { putVerifierBack(bike) }
                 ui = ui.copy(
                     installedApps = listOf(label),
                     bikeVersions = if (packageId == null || version == null) ui.bikeVersions
@@ -1601,11 +1628,68 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                runCatching { kadb?.let { putVerifierBack(it) } }
                 val message = humanInstallError(error)
                 log(message, null, EventLevel.ERROR)
                 ui = ui.copy(
                     install = ui.install.copy(running = false, stage = "Stopped", error = message)
                 )
+            }
+        }
+    }
+
+    /**
+     * The whole run as plain text: what the bike says it is, what was ticked, what the
+     * catalogue offered, what the bike reported back, and every line of the transfer log.
+     * This is the one thing that makes a failure on someone else's bike readable.
+     */
+    fun buildRunReport(): String = buildString {
+        appendLine("Freewheel ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        val info = ui.bikeInfo
+        if (info == null) {
+            appendLine("Bike: not connected")
+        } else {
+            appendLine(
+                "Bike: ${info.model} · Android ${info.androidVersion} (API ${info.sdk}) · build ${info.build}"
+            )
+            appendLine("Home app: ${info.homeApp}")
+            appendLine(
+                "Update services found: " +
+                    (info.updatersPresent.joinToString { it.packageId }.ifBlank { "none" })
+            )
+        }
+        appendLine(
+            "Connection: " + if (ui.host.isBlank()) "unknown" else "${ui.host}:${ui.port}"
+        )
+        if (ui.catalog.isNotEmpty()) {
+            appendLine(
+                "Offered: " + ui.catalog.joinToString { "${it.app.name} ${it.version}" }
+            )
+        }
+        if (ui.bikeVersions.isNotEmpty()) {
+            appendLine(
+                "Bike reported: " +
+                    ui.bikeVersions.entries.joinToString { (packageId, version) ->
+                        "$packageId=$version"
+                    }
+            )
+        }
+        if (ui.selected.isNotEmpty()) appendLine("Ticked: ${ui.selected.joinToString()}")
+        appendLine("Stage: ${ui.install.stage.ifBlank { "none" }}")
+        ui.install.error?.let { appendLine("Install says: $it") }
+        ui.error?.let { appendLine("Screen says: $it") }
+        appendLine()
+        appendLine("Transfer log:")
+        if (ui.install.events.isEmpty()) {
+            appendLine("(nothing yet)")
+        } else {
+            ui.install.events.forEach { event ->
+                val mark = when (event.level) {
+                    EventLevel.OK -> "ok  "
+                    EventLevel.ERROR -> "err "
+                    EventLevel.INFO -> "    "
+                }
+                appendLine(mark + event.message)
             }
         }
     }
