@@ -1017,21 +1017,26 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * One bike can answer on several ports: the one typed or tapped, the one discovery
-     * advertises while wireless debugging is on, and the plain network-debugging port.
-     * Only the plain one never asks for a code — Android just puts an “Allow debugging?”
-     * box on the bike — so it is tried before the rider is asked for six digits, and it
-     * keeps working after the encrypted port has forgotten this phone.
+     * One bike can answer on several ports: the plain network-debugging port, the one the
+     * rider typed or tapped, and the one discovery advertises. Only the plain one never
+     * asks for a code — Android just puts an “Allow debugging?” box on the bike — so it
+     * goes first, ahead of whatever was tapped, and it still works after the encrypted
+     * port has forgotten this phone.
      */
     private suspend fun connectFirstWorking(host: String, preferred: List<Int>) {
         val advertised = ui.endpoints
             .filter { it.host == host && it.kind == EndpointKind.CONNECT }
             .map { it.port }
-        val candidates = (preferred + CLASSIC_PORT + advertised).distinct()
+        val candidates = (listOf(CLASSIC_PORT) + preferred + advertised).distinct()
         var last: Throwable? = null
         for (port in candidates) {
-            // A closed plain port is not worth waiting on: it is the fallback, not the goal.
-            if (port == CLASSIC_PORT && candidates.size > 1 && !NetworkScanner.classicPortOpen(host)) continue
+            // A closed plain port is not worth waiting on, so probe it first — but when
+            // the rider tapped that very row, their choice is tried regardless.
+            if (port == CLASSIC_PORT && port !in preferred &&
+                candidates.size > 1 && !NetworkScanner.classicPortOpen(host)
+            ) {
+                continue
+            }
             try {
                 connectInternal(host, port)
                 return

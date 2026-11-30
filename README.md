@@ -19,10 +19,12 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   commands on the same screen.
 - **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
   only Peloton tablets. Tapping one connects. The plain debugging port (5555) is
-  tried first on every attempt: that route asks for one Allow tap on the bike and
-  never for a code. The six digits appear only when that port is off, which is
-  Android 11's wireless-debugging default, and its pairing port is discovered for
-  you.
+  checked and tried before anything else on every attempt, whatever was tapped:
+  that route asks for one Allow tap on the bike and never for a code. The six
+  digits appear only when that port is off, which is Android 11's
+  wireless-debugging default, and its pairing port is discovered for you — the
+  pairing panel points at the cable step for riders who would rather switch 5555
+  on once than type a code.
 - **Installs apps.** Downloads each release to the phone and hands it to the
   bike, verifying with `pm path` that it actually landed. Catalog: OpenRide,
   Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store, Lawnchair.

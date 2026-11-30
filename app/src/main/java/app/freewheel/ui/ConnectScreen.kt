@@ -389,6 +389,18 @@ private fun PairingPanel(ui: UiState, vm: FreewheelViewModel) {
             busy = ui.busy == "Pairing",
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Codes come from Android 11's wireless debugging, and only because the bike's plain port is off. The cable step switches that port on once: after it, a connection needs an Allow tap and nothing typed. Android drops Wi-Fi debugging when the bike reboots, and the same step brings it back.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton(
+            text = "Use the cable instead",
+            onClick = vm::openUsbBootstrap,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
