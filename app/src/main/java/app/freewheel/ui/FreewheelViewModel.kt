@@ -498,7 +498,11 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 connectInternal(saved.host, saved.port)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                ui = ui.copy(busy = null, error = humanError(error))
+                ui = ui.copy(
+                    busy = null,
+                    error = humanError(error),
+                    needsCode = ui.pairingPort.isNotBlank() && looksLikePairingProblem(error)
+                )
             }
         }
     }
@@ -993,14 +997,26 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     /** A failed connection that a pairing code would fix, rather than a wrong address. */
     private fun looksLikePairingProblem(error: Throwable): Boolean {
         val message = (error.message ?: "") + " " + error.javaClass.simpleName
-        return listOf("auth", "pair", "tls", "unauthorized", "key").any {
+        return listOf("auth", "pair", "tls", "ssl", "certificate", "unauthorized", "key").any {
             message.contains(it, ignoreCase = true)
         }
     }
 
+    /**
+     * Android 11+ runs wireless debugging inside TLS, so a key the bike no longer knows
+     * arrives as a certificate alert rather than an "unauthorized" reply.
+     */
+    private fun looksLikeTlsRefusal(message: String): Boolean =
+        message.contains("certificate_unknown", true) ||
+            message.contains("certificate verify", true) ||
+            message.contains("ssl", true) ||
+            message.contains("tls", true)
+
     private fun humanError(error: Throwable): String {
         val message = error.message ?: error.javaClass.simpleName
         return when {
+            looksLikeTlsRefusal(message) ->
+                "The bike no longer trusts this phone on its encrypted debugging port. Android forgets a debugging authorisation after a week without use. Tap Allow on the bike's screen if it asks, then connect again. If it asks nothing, open Wireless debugging → “Pair device with pairing code” on the bike, scan this Wi-Fi again, and type the six digits."
             message.contains("authoriz", true) || message.contains("auth", true) ->
                 "The bike has not authorised this phone. Look at the bike screen and tap Allow, then try again."
             message.contains("timeout", true) || message.contains("timed out", true) ->
