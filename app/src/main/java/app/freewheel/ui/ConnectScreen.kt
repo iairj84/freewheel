@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freewheel.data.Endpoint
 import app.freewheel.data.EndpointKind
+import app.freewheel.data.PlainPortResult
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
 
@@ -112,6 +113,9 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
         if (info.updatersPresent.isNotEmpty()) Pill("Updater present", Amber)
     }
 
+    Spacer(Modifier.height(12.dp))
+    PlainPortPanel(ui.plainPortChecking, ui.plainPort, vm)
+
     Spacer(Modifier.height(18.dp))
     SectionLabel("What happens next")
     Spacer(Modifier.height(6.dp))
@@ -141,6 +145,67 @@ private fun ConnectedContent(ui: UiState, vm: FreewheelViewModel) {
             style = MaterialTheme.typography.labelSmall,
             color = Muted
         )
+    }
+}
+
+/**
+ * Whether the bike will keep port 5555 after a reboot. The app asks on every successful
+ * connection, so this is a report of what the bike just said, not a preference.
+ */
+@Composable
+private fun PlainPortPanel(
+    checking: Boolean,
+    result: PlainPortResult?,
+    vm: FreewheelViewModel
+) {
+    val accepted = result?.accepted == true
+    Panel(
+        borderColor = when {
+            accepted -> Moss.copy(alpha = 0.55f)
+            result != null -> Amber.copy(alpha = 0.55f)
+            else -> Line
+        },
+        background = when {
+            accepted -> Color(0xFFEDF2E9)
+            result != null -> Color(0xFFFBF1DF)
+            else -> Paper2
+        }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(
+                "Plain port after a reboot",
+                if (accepted) Moss else Amber
+            )
+            Spacer(Modifier.weight(1f))
+            when {
+                checking -> Pill("Checking", Amber)
+                accepted -> Pill("No code", Moss)
+                result != null -> Pill("Refused", Orange)
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            when {
+                checking ->
+                    "Asking the bike to keep its plain debugging port, 5555, after a reboot…"
+                accepted ->
+                    "The bike accepted it. Port 5555 comes back with the bike at boot, so after a restart you connect with an Allow tap — no code, no cable."
+                else -> {
+                    val why = result?.detail?.takeIf { it.isNotBlank() }
+                        ?: "it gave no reason"
+                    "The bike refused it — $why. Android therefore still drops Wi-Fi debugging when the bike restarts, and the plain port with it. The cable step writes it again in seconds: after that, a reboot just means repeating the cable."
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        if (!checking && result != null && !accepted) {
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(
+                text = "Use the cable",
+                onClick = vm::openUsbBootstrap,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

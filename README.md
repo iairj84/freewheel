@@ -13,10 +13,12 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 - **Opens the door on older bikes.** The original Bike and Bike+ have no
   pairing-code screen. Plug a USB-C to micro-B *data* cable from the phone into
   the bike and Freewheel switches Wi-Fi debugging on by itself, signing with the
-  same key it later uses over Wi-Fi, so the bike approves this phone once. Android
-  forgets that setting when the bike reboots — repeat the cable step then. A
-  computer running `adb tcpip 5555` is the fallback, and the app shows those
-  commands on the same screen.
+  same key it later uses over Wi-Fi, so the bike approves this phone once. Wi-Fi
+  mode is a setting Android drops when the bike reboots; after the first working
+  Wi-Fi connection Freewheel asks the bike to keep its plain port and the Connect
+  screen says whether it agreed. If it refused, repeat the cable step after a
+  restart. A computer running `adb tcpip 5555` is the fallback, and the app shows
+  those commands on the same screen.
 - **Finds the bike.** Scans the Wi-Fi, asks each address what it is, and lists
   only Peloton tablets. Tapping one connects. The plain debugging port (5555) is
   checked and tried before anything else on every attempt, whatever was tapped:
@@ -102,6 +104,12 @@ Before any of that, every attempt tries the plain network-debugging port. It is
 the only route that never wants a code — Android just shows its "Allow debugging?"
 box on the bike — so a bike that still answers on 5555 gets back in with one tap
 even when its encrypted port has forgotten this phone.
+
+Once a session works, Freewheel asks the bike to keep that port: `setprop
+persist.adb.tcp.port 5555`, then read back with `getprop`, because a refused
+`setprop` can still exit quietly. The Connect screen reports the read-back —
+accepted, or the bike's own refusal — instead of assuming it worked. A bike that
+takes it answers on 5555 after every reboot, so the code and the cable stay away.
 
 For the cable step, kadb's USB transport is internal, so `data/usb/` carries a
 small standalone client: the 24-byte ADB header, CNXN, AUTH (RSA PKCS#1 v1.5 over

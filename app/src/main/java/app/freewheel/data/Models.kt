@@ -155,6 +155,15 @@ data class ResolvedApp(
     val sizeBytes: Long?
 )
 
+/**
+ * Whether the bike agreed to keep its plain debugging port after a reboot, with the
+ * bike's own words when it did not.
+ */
+data class PlainPortResult(
+    val accepted: Boolean,
+    val detail: String = ""
+)
+
 data class SavedBike(
     val host: String,
     val port: Int,
@@ -242,6 +251,8 @@ data class UiState(
     val launchMessage: String? = null,
     val update: UpdateUi = UpdateUi(),
     val usb: UsbUi = UsbUi(),
+    val plainPortChecking: Boolean = false,
+    val plainPort: PlainPortResult? = null,
     // True once this phone has switched a bike into Wi-Fi mode over the cable, which
     // is what makes the "it may have restarted" hint worth showing.
     val tcpipBefore: Boolean = false

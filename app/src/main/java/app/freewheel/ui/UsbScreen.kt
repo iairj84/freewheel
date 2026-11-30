@@ -103,7 +103,7 @@ fun UsbScreen(vm: FreewheelViewModel) {
             SectionLabel("Not permanent", Amber)
             Spacer(Modifier.height(5.dp))
             Text(
-                "Wi-Fi mode is a setting Android forgets when the bike reboots. If the bike restarts — or loses power — come back here and repeat the cable step. Everything Freewheel installed stays put.",
+                "Wi-Fi mode is a setting Android forgets when the bike reboots. Once a Wi-Fi connection works, Freewheel asks the bike to remember the port, and the Connect screen tells you whether it agreed. If it refused — or if the bike restarts before that — come back here and repeat the cable step. Everything Freewheel installed stays put.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }

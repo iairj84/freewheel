@@ -100,6 +100,32 @@ class AdbRepository {
         )
     }
 
+    /**
+     * Asks the bike to keep its plain debugging port across a reboot.
+     *
+     * adbd reads `persist.adb.tcp.port` when it starts, so this changes nothing in the
+     * current session — and a refused `setprop` can still exit 0 with nothing printed.
+     * Reading the property back is the only answer that means anything.
+     */
+    suspend fun keepPlainPort(kadb: Kadb, port: Int): PlainPortResult = withContext(Dispatchers.IO) {
+        val write = runCatching { kadb.shell("setprop persist.adb.tcp.port $port") }
+        val said = write.getOrNull()?.output?.trim().orEmpty()
+        val saved = runCatching { kadb.shell("getprop persist.adb.tcp.port").output.trim() }
+            .getOrDefault("")
+
+        when {
+            saved == port.toString() -> PlainPortResult(true)
+            said.isNotBlank() -> PlainPortResult(false, said.lineSequence().first().trim())
+            write.isFailure -> PlainPortResult(
+                false,
+                write.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: "the write did not go through"
+            )
+            saved.isBlank() -> PlainPortResult(false, "it reports no value for persist.adb.tcp.port")
+            else -> PlainPortResult(false, "it still reads $saved")
+        }
+    }
+
     suspend fun install(kadb: Kadb, apk: File) = withContext(Dispatchers.IO) {
         kadb.install(apk, "-r", "-g")
     }

@@ -28,6 +28,7 @@ import app.freewheel.data.HomeChoice
 import app.freewheel.data.InstallEvent
 import app.freewheel.data.InstallUi
 import app.freewheel.data.NetworkScanner
+import app.freewheel.data.PlainPortResult
 import app.freewheel.data.Prefs
 import app.freewheel.data.SavedBike
 import app.freewheel.data.Screen
@@ -572,11 +573,33 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         loadCatalog()
+        askForPlainPort()
+    }
+
+    /**
+     * Android only reads `persist.adb.tcp.port` when adbd starts, so this changes nothing
+     * now. It decides whether the plain port — the one that never asks for a code — is
+     * still there after the bike reboots, and a bike that refuses says so in its own
+     * words, which is more use than a boolean.
+     */
+    private fun askForPlainPort() {
+        val client = kadb ?: return
+        if (ui.plainPortChecking) return
+        ui = ui.copy(plainPortChecking = true, plainPort = null)
+        viewModelScope.launch {
+            val result = try {
+                adb.keepPlainPort(client, CLASSIC_PORT)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                PlainPortResult(false, error.message.orEmpty())
+            }
+            ui = ui.copy(plainPortChecking = false, plainPort = result)
+        }
     }
 
     fun forgetBike() {
         prefs.savedBike = null
-        ui = ui.copy(savedBike = null, bikeInfo = null)
+        ui = ui.copy(savedBike = null, bikeInfo = null, plainPort = null)
         runCatching { kadb?.close() }
         kadb = null
     }
