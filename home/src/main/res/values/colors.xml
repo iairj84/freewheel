@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#F4F1EA</color>
+    <color name="ink">#16181C</color>
+    <color name="ink_soft">#5C5A55</color>
+    <color name="tile">#FFFFFF</color>
+    <color name="line">#DCD6C8</color>
+    <color name="accent">#EF6A2E</color>
+</resources>

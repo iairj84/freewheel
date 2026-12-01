@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Freewheel"
 include(":app")
+include(":home")

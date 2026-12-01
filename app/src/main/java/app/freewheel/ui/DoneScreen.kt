@@ -109,7 +109,7 @@ fun DoneScreen(vm: FreewheelViewModel) {
         if (ui.homeSetTo != null) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "On the bike, swipe up from the bottom of that home screen for your apps — and long-press empty space to put a picture behind them.",
+                "The bike now starts on its own home screen: a clock and one tile per app, so there is nothing to swipe for. Tap a tile to open that app.",
                 style = MaterialTheme.typography.bodySmall
             )
         }

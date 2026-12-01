@@ -12,8 +12,8 @@ android {
         applicationId = "app.freewheel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.7.1"
+        versionCode = 32
+        versionName = "0.8.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -53,6 +53,18 @@ android {
         }
     }
 }
+
+// The bike's home screen is its own tiny app. It is built and signed first, carried
+// inside this APK, and installed over adb like everything else Freewheel sends.
+val stageHomeApk = tasks.register<Copy>("stageHomeApk") {
+    dependsOn(":home:assembleRelease")
+    from(rootProject.layout.projectDirectory.file("home/build/outputs/apk/release/home-release.apk"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+    rename { "freewheel-home.apk" }
+}
+
+// Every variant's asset merge runs after preBuild, so the APK is in place before it.
+tasks.named("preBuild") { dependsOn(stageHomeApk) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")

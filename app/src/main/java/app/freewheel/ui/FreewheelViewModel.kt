@@ -28,6 +28,7 @@ import app.freewheel.data.CatalogRepository
 import app.freewheel.data.Endpoint
 import app.freewheel.data.EndpointKind
 import app.freewheel.data.EventLevel
+import app.freewheel.data.HomeApp
 import app.freewheel.data.HomeChoice
 import app.freewheel.data.InstallEvent
 import app.freewheel.data.InstallUi
@@ -876,14 +877,10 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 // Whatever the batch did, the bike's own setting goes back now.
                 runCatching { putVerifierBack(bike) }
 
-                // A launcher nobody handed Home to is a black page on a bike: it has no
-                // wallpaper of its own to draw and Android gives it nothing else to show.
-                // So the launcher becomes Home and opens, which is what makes it usable.
-                chosen.firstOrNull { it.app.id == "lawnchair" }?.app?.packageId?.let { packageId ->
-                    if (runCatching { adb.isInstalled(bike, packageId) }.getOrDefault(false)) {
-                        makeHome(bike, packageId, "Lawnchair")
-                    }
-                }
+                // A bike with no home screen of its own has nowhere to start: that is
+                // the black page. The one Freewheel carries goes on and takes Home, so
+                // booting lands on the apps rather than on an empty screen.
+                installHome(bike)
 
                 val summary = when {
                     failures.isEmpty() -> null
@@ -1276,12 +1273,47 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
+     * Sends the home screen this phone carries and hands Home to it. A bike that refuses
+     * it is worth a line in the log, but not worth failing a batch the rider asked for:
+     * the apps are already on the bike.
+     */
+    private suspend fun installHome(bike: Kadb) {
+        try {
+            val apk = File(getApplication<Application>().cacheDir, HomeApp.ASSET)
+            getApplication<Application>().assets.open(HomeApp.ASSET).use { input ->
+                apk.outputStream().use { output -> input.copyTo(output) }
+            }
+            // Always sent: the copy on the bike should match the copy in this build.
+            adb.install(bike, apk)
+            if (!adb.isInstalled(bike, HomeApp.PACKAGE)) {
+                log(
+                    "The bike did not take the home screen. The apps are on it, but it still starts where it did.",
+                    HomeApp.PACKAGE,
+                    EventLevel.ERROR
+                )
+                return
+            }
+            prefs.rememberInstalled(HomeApp.PACKAGE, HomeApp.LABEL)
+            makeHome(bike, HomeApp.PACKAGE, HomeApp.LABEL, HomeApp.ACTIVITY)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            val message = error.message?.takeIf { it.isNotBlank() } ?: "the transfer stopped"
+            log("The home screen was not sent: $message", HomeApp.PACKAGE, EventLevel.ERROR)
+        }
+    }
+
+    /**
      * Hands the bike's Home to a launcher, opens it, and remembers who had Home before so
      * Undo can put the bike back. A launcher that was only installed draws an empty page
      * on a bike — no wallpaper of its own, nothing on the workspace — which reads as a
      * black screen rather than as a home screen.
      */
-    private suspend fun makeHome(bike: Kadb, packageId: String, label: String) {
+    private suspend fun makeHome(
+        bike: Kadb,
+        packageId: String,
+        label: String,
+        fallbackActivity: String
+    ) {
         val before = runCatching { adb.homeActivity(bike) }.getOrNull()
 
         if (before?.substringBefore('/') != packageId) {
@@ -1291,7 +1323,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 prefs.homeBefore = before
             }
             val component = runCatching { adb.homeComponentFor(bike, packageId) }.getOrNull()
-                ?: "$packageId/.LawnchairLauncher"
+                ?: "$packageId/$fallbackActivity"
             val switched = runCatching { adb.setHome(bike, component) }.getOrDefault(false)
             if (!switched) {
                 log(
