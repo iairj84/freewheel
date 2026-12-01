@@ -877,10 +877,10 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 // Whatever the batch did, the bike's own setting goes back now.
                 runCatching { putVerifierBack(bike) }
 
-                // A bike with no home screen of its own has nowhere to start: that is
-                // the black page. The one Freewheel carries goes on and takes Home, so
-                // booting lands on the apps rather than on an empty screen.
-                installHome(bike)
+                // Only a bike with nowhere to start gets a home screen. One that already
+                // boots into OpenRide, or into a launcher the rider put there, keeps the
+                // Home it has.
+                if (needsOwnHome(ui.bikeInfo)) installHome(bike)
 
                 val summary = when {
                     failures.isEmpty() -> null
@@ -1271,6 +1271,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
     }
+
+    /**
+     * Whether this bike has nowhere to start: its Home is still Peloton's app and nothing
+     * else answers, which is also the only state where turning Peloton's app off would
+     * leave an empty screen. Any other bike is left with the Home it already boots into,
+     * so a setup that only adds an overlay never moves the bike's home screen.
+     */
+    private fun needsOwnHome(info: BikeInfo?): Boolean =
+        info != null && !info.hasOtherHome
 
     /**
      * Sends the home screen this phone carries and hands Home to it. A bike that refuses
