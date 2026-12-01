@@ -310,7 +310,10 @@ data class UiState(
     // survives the phone being wiped, so Undo reads it as well as the journal.
     val bikeDisabled: Set<String> = emptySet(),
     // The launcher Freewheel handed the bike's Home to, named for the result page.
-    val homeSetTo: String? = null
+    val homeSetTo: String? = null,
+    // Sending the home screen on request, for a bike that already starts somewhere.
+    val homeBusy: Boolean = false,
+    val homeSendMessage: String? = null
 ) {
     val connected: Boolean get() = bikeInfo != null
 }

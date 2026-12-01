@@ -1315,13 +1315,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
      */
     private suspend fun installHome(bike: Kadb) {
         try {
-            val apk = File(getApplication<Application>().cacheDir, HomeApp.ASSET)
-            getApplication<Application>().assets.open(HomeApp.ASSET).use { input ->
-                apk.outputStream().use { output -> input.copyTo(output) }
-            }
-            // Always sent: the copy on the bike should match the copy in this build.
-            adb.install(bike, apk)
-            if (!adb.isInstalled(bike, HomeApp.PACKAGE)) {
+            if (!putHomeOnBike(bike)) {
                 log(
                     "The bike did not take the home screen. The apps are on it, but it still starts where it did.",
                     HomeApp.PACKAGE,
@@ -1335,6 +1329,72 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             if (error is CancellationException) throw error
             val message = error.message?.takeIf { it.isNotBlank() } ?: "the transfer stopped"
             log("The home screen was not sent: $message", HomeApp.PACKAGE, EventLevel.ERROR)
+        }
+    }
+
+    /** Extracts the home screen from this APK and puts it on the bike. */
+    private suspend fun putHomeOnBike(bike: Kadb): Boolean {
+        val apk = File(getApplication<Application>().cacheDir, HomeApp.ASSET)
+        getApplication<Application>().assets.open(HomeApp.ASSET).use { input ->
+            apk.outputStream().use { output -> input.copyTo(output) }
+        }
+        // Always sent: the copy on the bike should match the copy in this build.
+        adb.install(bike, apk)
+        if (!adb.isInstalled(bike, HomeApp.PACKAGE)) return false
+        ui = ui.copy(
+            bikeInfo = ui.bikeInfo?.let { info ->
+                info.copy(installed = info.installed + HomeApp.PACKAGE)
+            }
+        )
+        return true
+    }
+
+    /**
+     * Sends the home screen because the rider asked for it, whatever the bike already
+     * starts into. A second tap hands Home over, because a launcher that is installed but
+     * not Home does nothing for a bike that boots into something else.
+     */
+    fun sendHomeApp() {
+        if (ui.homeBusy || ui.install.running) return
+        if (!ui.connected) {
+            ui = ui.copy(error = "Connect to the bike first.")
+            return
+        }
+        viewModelScope.launch {
+            ui = ui.copy(homeBusy = true, homeSendMessage = null)
+            try {
+                val bike = ensureClient()
+                if (!putHomeOnBike(bike)) {
+                    ui = ui.copy(
+                        homeBusy = false,
+                        homeSendMessage = "The bike did not take ${HomeApp.LABEL}, so nothing changed."
+                    )
+                    return@launch
+                }
+                prefs.rememberInstalled(HomeApp.PACKAGE, HomeApp.LABEL)
+
+                if (ui.bikeInfo?.homePackage == HomeApp.PACKAGE) {
+                    ui = ui.copy(
+                        homeBusy = false,
+                        homeSendMessage = "${HomeApp.LABEL} is on the bike and already its home screen."
+                    )
+                    return@launch
+                }
+
+                makeHome(bike, HomeApp.PACKAGE, HomeApp.LABEL, HomeApp.ACTIVITY)
+                ui = ui.copy(
+                    homeBusy = false,
+                    homeSendMessage = if (ui.homeSetTo != null) {
+                        "${HomeApp.LABEL} is the bike's home screen now. Press Home on the bike to see it."
+                    } else {
+                        "${HomeApp.LABEL} is on the bike, but Android would not hand Home over, " +
+                            "so open it from the bike's own app list to try it."
+                    }
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(homeBusy = false, homeSendMessage = humanError(error))
+            }
         }
     }
 
