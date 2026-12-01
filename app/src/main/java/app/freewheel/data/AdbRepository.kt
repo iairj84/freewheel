@@ -72,6 +72,14 @@ class AdbRepository {
             .filter { it.isNotBlank() }
             .toSet()
 
+        // `pm list packages` includes switched-off packages, so on its own it says
+        // nothing about whether Peloton's app or its updaters are running.
+        val disabled = kadb.shell("pm list packages -d").output
+            .lineSequence()
+            .map { it.trim().removePrefix("package:") }
+            .filter { it.isNotBlank() }
+            .toSet()
+
         val homeApp = kadb.shell(
             "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
         ).output.lineSequence()
@@ -96,7 +104,8 @@ class AdbRepository {
             storageUsedGb = used?.let { Math.round(it * 10) / 10.0 },
             storageTotalGb = total?.let { Math.round(it * 10) / 10.0 },
             installed = packages,
-            serial = serial
+            serial = serial,
+            disabled = disabled
         )
     }
 

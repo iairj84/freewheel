@@ -622,6 +622,10 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             selected = compatible,
             protectChoice = info.updatersPresent.map { it.packageId }.toSet(),
             coreChoice = info.corePresent.map { it.packageId }.toSet(),
+            // A bike set up before still reads as paused/off, because these come from
+            // what the bike reports rather than from this phone's memory.
+            protectionDone = disabledNow.any { id -> UPDATERS.any { it.packageId == id } },
+            coreDone = disabledNow.any { id -> PELOTON_CORE.any { it.packageId == id } },
             needsCode = false
         )
 
@@ -879,8 +883,21 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
                 // Only a bike with nowhere to start gets a home screen. One that already
                 // boots into OpenRide, or into a launcher the rider put there, keeps the
-                // Home it has.
-                if (needsOwnHome(ui.bikeInfo)) installHome(bike)
+                // Home it has — and says so, so the log never leaves it a mystery.
+                if (needsOwnHome(ui.bikeInfo)) {
+                    installHome(bike)
+                } else {
+                    val where = ui.bikeInfo?.homeApp?.takeIf { it.isNotBlank() && it != "Unknown" }
+                    log(
+                        if (where != null) {
+                            "The bike starts on $where, so its home screen was left alone."
+                        } else {
+                            "The bike already has a home screen, so it was left alone."
+                        },
+                        null,
+                        EventLevel.INFO
+                    )
+                }
 
                 val summary = when {
                     failures.isEmpty() -> null
@@ -1165,6 +1182,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
             val disabled = disabledCore + disabledUpdaters
             if (disabled.isNotEmpty()) prefs.rememberDisabled(disabled)
+            // Keep the bike's own description in step, so the result page reads the
+            // truth the moment the batch ends instead of the state from connect time.
+            if (disabled.isNotEmpty()) {
+                ui = ui.copy(
+                    bikeInfo = ui.bikeInfo?.copy(
+                        disabled = ui.bikeInfo?.disabled.orEmpty() + disabled
+                    )
+                )
+            }
 
             val done = buildList {
                 if (disabledCore.isNotEmpty()) add("Peloton's app is off; the numbers are free to go to your apps.")
@@ -1253,6 +1279,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
             prefs.clearJournal()
             ui = ui.copy(
+                bikeInfo = ui.bikeInfo?.copy(disabled = ui.bikeInfo?.disabled.orEmpty() - paused.toSet()),
                 restoring = false,
                 restored = true,
                 bikeDisabled = emptySet(),

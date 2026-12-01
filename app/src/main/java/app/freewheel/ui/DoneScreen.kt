@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.freewheel.data.HomeApp
 import app.freewheel.data.Screen
 
 /**
@@ -45,9 +46,16 @@ fun DoneScreen(vm: FreewheelViewModel) {
     val ui = vm.ui
     var confirmUndo by remember { mutableStateOf(false) }
     val info = ui.bikeInfo
-    val updatesPaused = ui.protectionDone
-    val appOff = ui.coreDone
+    // Read from what the bike reports, not from this session's memory: a setup made by
+    // another phone (or before this one was wiped) reads the same way here.
     val updatersPresent = info?.updatersPresent.orEmpty()
+    val updatersOff = info?.updatersOff.orEmpty()
+    val updatesPaused = ui.protectionDone ||
+        (updatersPresent.isEmpty() && updatersOff.isNotEmpty())
+    val appOff = ui.coreDone ||
+        (info != null && info.corePresent.isEmpty() && info.coreOff.isNotEmpty())
+    val homeName = ui.homeSetTo
+        ?: info?.takeIf { it.homePackage == HomeApp.PACKAGE }?.let { HomeApp.LABEL }
 
     ManualScaffold(
         step = Screen.DONE,
@@ -101,12 +109,12 @@ fun DoneScreen(vm: FreewheelViewModel) {
                 if (appOff) "off" else "still on",
                 appOff
             )
-            ui.homeSetTo?.let { home ->
+            homeName?.let { home ->
                 ResultRow("Home screen", home, true)
             }
         }
 
-        if (ui.homeSetTo != null) {
+        if (homeName != null) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "The bike now starts on its own home screen: a clock and one tile per app, so there is nothing to swipe for. Tap a tile to open that app.",

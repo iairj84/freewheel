@@ -95,9 +95,17 @@ data class BikeInfo(
     val storageUsedGb: Double?,
     val storageTotalGb: Double?,
     val installed: Set<String>,
-    val serial: String
+    val serial: String,
+    // What the bike itself reports as switched off. `installed` still lists these —
+    // Android calls a disabled app installed — which is why "installed" alone can
+    // never answer whether Peloton's app or its updaters are still on.
+    val disabled: Set<String> = emptySet()
 ) {
     fun has(packageId: String) = installed.contains(packageId)
+
+    /** On now: installed and not switched off. */
+    fun isOn(packageId: String) =
+        installed.contains(packageId) && !disabled.contains(packageId)
 
     val homePackage: String
         get() = homeApp.substringBefore('/')
@@ -120,11 +128,21 @@ data class BikeInfo(
             !homePackage.contains("resolver", ignoreCase = true) &&
             !homeIsPeloton
 
+    /** Still running, which is what there is left to pause. */
     val updatersPresent: List<UpdaterPackage>
-        get() = UPDATERS.filter { installed.contains(it.packageId) }
+        get() = UPDATERS.filter { isOn(it.packageId) }
+
+    /** Installed but already off, so the result page can say so before anything runs. */
+    val updatersOff: List<UpdaterPackage>
+        get() = UPDATERS.filter { installed.contains(it.packageId) && disabled.contains(it.packageId) }
 
     val corePresent: List<UpdaterPackage>
-        get() = PELOTON_CORE.filter { installed.contains(it.packageId) }
+        get() = PELOTON_CORE.filter { isOn(it.packageId) }
+
+    val coreOff: List<UpdaterPackage>
+        get() = PELOTON_CORE.filter {
+            installed.contains(it.packageId) && disabled.contains(it.packageId)
+        }
 }
 
 data class CatalogApp(
