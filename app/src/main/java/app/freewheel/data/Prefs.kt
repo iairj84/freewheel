@@ -69,6 +69,19 @@ class Prefs(context: Context) {
             }.apply()
         }
 
+    /**
+     * Who answered Home before Freewheel handed it to a launcher. Restore puts the bike
+     * back there before the launcher is removed, because a bike whose only Home is being
+     * uninstalled has nothing to start into.
+     */
+    var homeBefore: String?
+        get() = prefs.getString("homeBefore", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove("homeBefore") else putString("homeBefore", value)
+            }.apply()
+        }
+
     fun clearJournal() {
         prefs.edit().remove("installed").remove("disabled").apply()
     }

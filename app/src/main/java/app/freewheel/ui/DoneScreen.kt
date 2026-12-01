@@ -101,6 +101,17 @@ fun DoneScreen(vm: FreewheelViewModel) {
                 if (appOff) "off" else "still on",
                 appOff
             )
+            ui.homeSetTo?.let { home ->
+                ResultRow("Home screen", home, true)
+            }
+        }
+
+        if (ui.homeSetTo != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "On the bike, swipe up from the bottom of that home screen for your apps — and long-press empty space to put a picture behind them.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         if (ui.launchMessage != null) {

@@ -240,6 +240,13 @@ class AdbRepository {
         homeActivity(kadb).substringBefore('/') == component.substringBefore('/')
     }
 
+    /**
+     * The component that would answer Home for this package. Asking the bike means the
+     * activity name cannot go stale when a launcher renames it.
+     */
+    suspend fun homeComponentFor(kadb: Kadb, packageId: String): String? =
+        homeCandidates(kadb).firstOrNull { it.packageId == packageId }?.component
+
     private fun launcherLabel(packageId: String): String = when (packageId) {
         "dev.digitalducktape.openride.real" -> "OpenRide"
         "app.lawnchair" -> "Lawnchair"

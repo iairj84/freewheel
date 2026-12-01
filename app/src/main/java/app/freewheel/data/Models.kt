@@ -290,7 +290,9 @@ data class UiState(
     val tcpipBefore: Boolean = false,
     // What the bike reports as disabled. This is the only record of a setup that
     // survives the phone being wiped, so Undo reads it as well as the journal.
-    val bikeDisabled: Set<String> = emptySet()
+    val bikeDisabled: Set<String> = emptySet(),
+    // The launcher Freewheel handed the bike's Home to, named for the result page.
+    val homeSetTo: String? = null
 ) {
     val connected: Boolean get() = bikeInfo != null
 }

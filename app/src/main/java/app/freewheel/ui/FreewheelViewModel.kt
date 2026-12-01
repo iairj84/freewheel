@@ -876,6 +876,15 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 // Whatever the batch did, the bike's own setting goes back now.
                 runCatching { putVerifierBack(bike) }
 
+                // A launcher nobody handed Home to is a black page on a bike: it has no
+                // wallpaper of its own to draw and Android gives it nothing else to show.
+                // So the launcher becomes Home and opens, which is what makes it usable.
+                chosen.firstOrNull { it.app.id == "lawnchair" }?.app?.packageId?.let { packageId ->
+                    if (runCatching { adb.isInstalled(bike, packageId) }.getOrDefault(false)) {
+                        makeHome(bike, packageId, "Lawnchair")
+                    }
+                }
+
                 val summary = when {
                     failures.isEmpty() -> null
                     completed == 0 -> "Nothing installed. ${failures.joinToString(" ")}"
@@ -1203,6 +1212,23 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 if (!adb.enable(client, packageId)) failures.add(packageId)
             }
 
+            // Home goes back before the apps do: the launcher Freewheel made Home is about
+            // to be removed, and a bike whose only launcher is uninstalled has nothing to
+            // start into.
+            val homeBefore = prefs.homeBefore
+            var homeRestored = false
+            if (homeBefore != null) {
+                homeRestored = runCatching { adb.setHome(client, homeBefore) }.getOrDefault(false)
+                if (homeRestored) {
+                    prefs.homeBefore = null
+                    runCatching { adb.homeActivity(client) }.getOrNull()?.let { live ->
+                        ui = ui.copy(bikeInfo = ui.bikeInfo?.copy(homeApp = live))
+                    }
+                } else {
+                    failures.add("the bike's home screen")
+                }
+            }
+
             // Same for the apps: a catalogue app sitting on the bike is Freewheel's to
             // remove, whether or not this phone still remembers putting it there.
             val removals = buildList {
@@ -1233,18 +1259,58 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
                 restoring = false,
                 restored = true,
                 bikeDisabled = emptySet(),
+                homeSetTo = null,
                 protectionDone = false,
                 coreDone = false,
                 protectChoice = emptySet(),
                 coreChoice = emptySet(),
                 restoreMessage = if (failures.isEmpty()) {
                     "Restored. Peloton's app and update services are back on, and Freewheel's apps are removed." +
-                        if (verifierRestored) " Its signature-check setting is back the way it was." else ""
+                        (if (homeRestored) " The bike's home screen is back where it was." else "") +
+                        (if (verifierRestored) " Its signature-check setting is back the way it was." else "")
                 } else {
                     "Partly restored. Could not change: ${failures.joinToString()}"
                 }
             )
         }
+    }
+
+    /**
+     * Hands the bike's Home to a launcher, opens it, and remembers who had Home before so
+     * Undo can put the bike back. A launcher that was only installed draws an empty page
+     * on a bike — no wallpaper of its own, nothing on the workspace — which reads as a
+     * black screen rather than as a home screen.
+     */
+    private suspend fun makeHome(bike: Kadb, packageId: String, label: String) {
+        val before = runCatching { adb.homeActivity(bike) }.getOrNull()
+
+        if (before?.substringBefore('/') != packageId) {
+            // Written once: a second run must not record the launcher this run replaces
+            // as if it were the bike's own Home.
+            if (prefs.homeBefore == null && !before.isNullOrBlank() && before != "Unknown") {
+                prefs.homeBefore = before
+            }
+            val component = runCatching { adb.homeComponentFor(bike, packageId) }.getOrNull()
+                ?: "$packageId/.LawnchairLauncher"
+            val switched = runCatching { adb.setHome(bike, component) }.getOrDefault(false)
+            if (!switched) {
+                log(
+                    "$label is on the bike, but Android would not hand Home over, so the bike still starts where it did.",
+                    "lawnchair",
+                    EventLevel.ERROR
+                )
+                return
+            }
+            log("$label is the bike's home screen now.", "lawnchair", EventLevel.OK)
+        }
+
+        // Open it, so the rider sees the launcher rather than wondering whether it worked.
+        runCatching { adb.launch(bike, packageId) }
+        val live = runCatching { adb.homeActivity(bike) }.getOrNull()
+        ui = ui.copy(
+            homeSetTo = label,
+            bikeInfo = if (live != null) ui.bikeInfo?.copy(homeApp = live) else ui.bikeInfo
+        )
     }
 
     private fun isPelotonSystem(packageId: String): Boolean =
