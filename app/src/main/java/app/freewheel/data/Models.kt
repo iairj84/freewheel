@@ -64,12 +64,6 @@ data class Endpoint(
     val classic: Boolean = false
 )
 
-data class HomeChoice(
-    val component: String,
-    val packageId: String,
-    val label: String
-)
-
 data class DeviceProbe(
     val model: String,
     val manufacturer: String,
@@ -288,9 +282,6 @@ data class UiState(
     val protectChoice: Set<String> = emptySet(),
     val coreChoice: Set<String> = emptySet(),
     val coreDone: Boolean = false,
-    val homeChoices: List<HomeChoice> = emptyList(),
-    val homeLoading: Boolean = false,
-    val homeMessage: String? = null,
     val protectionDone: Boolean = false,
     val protectionMessage: String? = null,
     val restoring: Boolean = false,

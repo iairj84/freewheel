@@ -221,10 +221,11 @@ class AdbRepository {
     }
 
     /**
-     * Launchers the bike already knows about. A launcher whose activity is disabled (OpenRide
-     * ships that way) is not listed by Android, which is why the app's own switch matters.
+     * The components the bike lists as answering Home, Peloton's own app aside. A launcher
+     * whose activity is disabled (OpenRide ships that way) is not listed by Android, which is
+     * why the app's own switch matters.
      */
-    suspend fun homeCandidates(kadb: Kadb): List<HomeChoice> = withContext(Dispatchers.IO) {
+    suspend fun homeCandidates(kadb: Kadb): List<String> = withContext(Dispatchers.IO) {
         val response = kadb.shell(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
         )
@@ -232,11 +233,10 @@ class AdbRepository {
             .map { it.trim() }
             .filter { it.contains("/") && !it.startsWith("No ") }
             .distinct()
-            .map { component ->
+            .filter { component ->
                 val packageId = component.substringBefore('/')
-                HomeChoice(component, packageId, launcherLabel(packageId))
+                PELOTON_CORE.none { it.packageId == packageId }
             }
-            .filter { choice -> PELOTON_CORE.none { it.packageId == choice.packageId } }
             .toList()
     }
 
@@ -254,16 +254,7 @@ class AdbRepository {
      * activity name cannot go stale when a launcher renames it.
      */
     suspend fun homeComponentFor(kadb: Kadb, packageId: String): String? =
-        homeCandidates(kadb).firstOrNull { it.packageId == packageId }?.component
-
-    private fun launcherLabel(packageId: String): String = when (packageId) {
-        "dev.digitalducktape.openride.real" -> "OpenRide"
-        "app.lawnchair" -> "Lawnchair"
-        "com.teslacoilsw.launcher" -> "Nova launcher"
-        "app.lawnchair.lawnicons" -> "Lawnicons"
-        "com.android.launcher3" -> "Stock launcher"
-        else -> packageId
-    }
+        homeCandidates(kadb).firstOrNull { it.substringBefore('/') == packageId }
 
     /** Who answers Home right now — the rider may have changed launchers since connecting. */
     suspend fun homeActivity(kadb: Kadb): String = withContext(Dispatchers.IO) {
