@@ -1638,12 +1638,17 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
 
-            // Undo hands the bike back; it does not clear it. Only the apps the rider
-            // ticked go, and only ones this phone installed, so a copy they already had is
-            // never on the list and never at risk.
-            val removals = prefs.installed()
-                .filter { (packageId, _) -> packageId in ui.undoRemove }
-                .distinctBy { it.first }
+            // Undo hands the bike back; it does not clear it. Only what the rider ticked
+            // goes — the tick is the permission, so this cannot take an app they never saw
+            // listed — and the list is read from the bike, because the journal dies with the
+            // app's data while the apps do not.
+            val removals = ui.undoRemove.mapNotNull { packageId ->
+                if (ui.bikeInfo?.has(packageId) != true) return@mapNotNull null
+                val name = APPS.firstOrNull { it.packageId == packageId }?.name
+                    ?: prefs.installed().firstOrNull { it.first == packageId }?.second
+                    ?: packageId
+                packageId to name
+            }
             val removed = mutableListOf<String>()
             for ((packageId, name) in removals) {
                 runCatching { adb.uninstall(client, packageId) }
