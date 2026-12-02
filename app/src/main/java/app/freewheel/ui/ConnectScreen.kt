@@ -245,6 +245,22 @@ private fun SearchingContent(ui: UiState, vm: FreewheelViewModel) {
         }
     }
 
+    // “Use the cable” used to live only in the panel below, which appears when the scan
+    // found nothing at all. One unrelated device on the Wi-Fi — a camera, a printer,
+    // another Peloton — fills that list, hides the panel, and takes the only way into a
+    // bike with no wireless screen with it. So the cable keeps its own line whenever the
+    // list is populated.
+    if (!ui.scanning && bikes.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = vm::openUsbBootstrap, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "BIKE WITHOUT WIRELESS? USE THE CABLE",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Ink
+            )
+        }
+    }
+
     if (ui.needsCode) {
         Spacer(Modifier.height(6.dp))
         PairingPanel(ui, vm)
