@@ -55,6 +55,12 @@ unused until you uninstall `app.freewheel.home`.
   with its own background, so a bike never starts on an empty page.
 - **Pauses updates.** Optionally disables Peloton's updater/OTA packages so a
   firmware push can't undo the setup.
+- **Checks itself.** **Check my bike**, on the Connect screen, reads the bike and
+  says what a finished setup still has in place: whether the connection survives a
+  restart, OpenRide and Grupetto and their versions, the paused update services,
+  Peloton's app, and which launcher answers Home. **Fix what's broken** changes
+  only the lines it marked — the check itself only reads, and a bike that is fine
+  is left alone.
 - **Restores.** Re-enables everything it disabled and uninstalls everything it
   installed, from a journal kept on the phone.
 

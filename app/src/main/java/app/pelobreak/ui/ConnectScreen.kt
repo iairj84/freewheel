@@ -136,6 +136,19 @@ private fun ConnectedContent(ui: UiState, vm: PeloBreakViewModel) {
     )
 
     Spacer(Modifier.height(6.dp))
+    // Reading the bike is always safe, so this sits next to the setup rather than behind
+    // a menu: it is the first thing to tap when something has stopped working.
+    TextButton(onClick = vm::openHealth) {
+        Text(
+            "CHECK MY BIKE",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = Ink,
+                fontWeight = FontWeight.Bold
+            )
+        )
+    }
+
+    Spacer(Modifier.height(6.dp))
     TextButton(onClick = vm::forgetBike) {
         Text(
             "FORGET THIS BIKE",

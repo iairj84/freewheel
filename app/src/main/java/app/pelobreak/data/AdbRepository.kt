@@ -136,6 +136,14 @@ class AdbRepository {
     }
 
     /**
+     * The port the bike will listen on after its next boot. Blank means it keeps none,
+     * which is the state that makes a bike want a code — or the cable — every restart.
+     */
+    suspend fun plainPortProperty(kadb: Kadb): String = withContext(Dispatchers.IO) {
+        runCatching { kadb.shell("getprop persist.adb.tcp.port").output.trim() }.getOrDefault("")
+    }
+
+    /**
      * Turns “Verify apps over USB” off before a batch, the way OpenPelo's setup does.
      * On some bikes that verifier refuses every sideload ("keys mismatch, install
      * denied"), and the toggle can be locked, so the read-back is the real answer.

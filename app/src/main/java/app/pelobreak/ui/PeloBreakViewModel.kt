@@ -37,6 +37,10 @@ import app.pelobreak.data.PELOTON_CORE
 import app.pelobreak.data.Prefs
 import app.pelobreak.data.ReplaceOffer
 import app.pelobreak.data.ResolvedApp
+import app.pelobreak.data.CORE_IDS
+import app.pelobreak.data.HealthItem
+import app.pelobreak.data.HealthReport
+import app.pelobreak.data.HealthState
 import app.pelobreak.data.SavedBike
 import app.pelobreak.data.Screen
 import app.pelobreak.data.UiState
@@ -657,6 +661,331 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             }
             ui = ui.copy(plainPortChecking = false, plainPort = result)
         }
+    }
+
+    // ---- Health ------------------------------------------------------------------
+
+    /**
+     * Opens the check and runs it. Everything it reads is a read: nothing on the bike is
+     * touched until the rider taps Fix, so opening this screen is always safe.
+     */
+    fun openHealth() {
+        ui = ui.copy(healthOpen = true, healthMessage = null)
+        checkHealth()
+    }
+
+    fun closeHealth() {
+        if (ui.healthBusy != null) return
+        ui = ui.copy(healthOpen = false, healthMessage = null)
+    }
+
+    fun checkHealth() {
+        if (ui.healthChecking || ui.healthBusy != null) return
+        ui = ui.copy(healthChecking = true, healthMessage = null)
+        viewModelScope.launch {
+            val client = try {
+                ensureClient()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(
+                    healthChecking = false,
+                    health = HealthReport(
+                        model = ui.savedBike?.model ?: "the bike",
+                        items = listOf(
+                            HealthItem(
+                                id = "bike",
+                                title = "The bike",
+                                detail = "${humanError(error)} Wake the bike, check this phone is on its Wi-Fi, then check again.",
+                                state = HealthState.INFO
+                            )
+                        )
+                    )
+                )
+                return@launch
+            }
+
+            // Read the bike itself rather than trusting what connect time saw: the whole
+            // point of a health check is that the bike may have changed since.
+            val info = runCatching { adb.inspect(client, ui.bikeInfo?.serial.orEmpty()) }
+                .getOrElse { ui.bikeInfo }
+            val versions = runCatching {
+                adb.installedVersions(client, APPS.mapNotNull { it.packageId })
+            }.getOrDefault(ui.bikeVersions)
+            val portProp = runCatching { adb.plainPortProperty(client) }.getOrDefault("")
+
+            ui = ui.copy(
+                bikeInfo = info,
+                bikeVersions = versions,
+                bikeDisabled = info?.disabled ?: ui.bikeDisabled,
+                healthChecking = false,
+                health = info?.let { buildHealth(it, portProp, versions, ui.catalog) }
+            )
+        }
+    }
+
+    /**
+     * One line per piece of a finished setup, each with the answer rather than the raw
+     * read. What cannot be put right automatically is a note, not a failure.
+     */
+    private fun buildHealth(
+        info: BikeInfo,
+        portProp: String,
+        versions: Map<String, String>,
+        catalog: List<ResolvedApp>
+    ): HealthReport {
+        val items = mutableListOf<HealthItem>()
+
+        items += if (portProp == CLASSIC_PORT.toString()) {
+            HealthItem(
+                "restart",
+                "Connection after a restart",
+                "The bike keeps port $CLASSIC_PORT, so it answers again without a code or the cable.",
+                HealthState.OK
+            )
+        } else {
+            HealthItem(
+                "restart",
+                "Connection after a restart",
+                "The bike does not keep port $CLASSIC_PORT, so after a restart it wants the pairing code again — or the cable, on a bike with no code screen.",
+                HealthState.FIX
+            )
+        }
+
+        // The two apps this exists for: on the bike, and at the build this phone would
+        // send. A version the bike will not report is left alone rather than guessed at.
+        val missing = CORE_IDS.mapNotNull { id ->
+            val app = appById(id) ?: return@mapNotNull null
+            val packageId = app.packageId ?: return@mapNotNull null
+            if (!info.has(packageId)) return@mapNotNull app.name
+            val held = versions[packageId] ?: return@mapNotNull null
+            val newest = catalog.firstOrNull { it.app.id == id }?.version ?: return@mapNotNull null
+            if (alreadyHasVersion(held, newest)) null else app.name
+        }
+        items += if (missing.isEmpty()) {
+            HealthItem(
+                "apps",
+                "OpenRide and Grupetto",
+                "Both are on the bike, at the build this phone would send.",
+                HealthState.OK
+            )
+        } else {
+            HealthItem(
+                "apps",
+                "OpenRide and Grupetto",
+                "${missing.joinToString(" and ")} ${if (missing.size == 1) "is" else "are"} missing, or older than the newest build.",
+                HealthState.FIX,
+                apps = CORE_IDS.filter { id ->
+                    val app = appById(id) ?: return@filter false
+                    app.name in missing
+                }
+            )
+        }
+
+        val running = info.updatersPresent
+        items += if (running.isEmpty()) {
+            HealthItem(
+                "updaters",
+                "Peloton's update services",
+                if (info.updatersOff.isEmpty()) "This bike lists none to pause."
+                else "Paused, so a firmware push cannot undo the setup.",
+                HealthState.OK
+            )
+        } else {
+            HealthItem(
+                "updaters",
+                "Peloton's update services",
+                "${running.joinToString { it.label }} ${if (running.size == 1) "is" else "are"} running again, so a firmware push could undo the setup.",
+                HealthState.FIX
+            )
+        }
+
+        // Peloton's app is only safe to switch off where the bike starts somewhere else.
+        val coreOn = info.corePresent
+        items += when {
+            coreOn.isNotEmpty() && info.hasOtherHome -> HealthItem(
+                "peloton-app",
+                "Peloton's app",
+                "Still on. The bike starts on something else, so turning it off frees the sensor stream for OpenRide and Grupetto.",
+                HealthState.FIX
+            )
+            coreOn.isEmpty() && !info.hasOtherHome -> HealthItem(
+                "peloton-app-back",
+                "Peloton's app",
+                "Off, while Peloton's app is still what the bike starts into. That leaves it booting into nothing, so it goes back on first.",
+                HealthState.FIX
+            )
+            coreOn.isNotEmpty() -> HealthItem(
+                "peloton-app",
+                "Peloton's app",
+                "On, and it is what the bike starts into. Left on purpose: turning it off would leave an empty screen.",
+                HealthState.OK
+            )
+            else -> HealthItem(
+                "peloton-app",
+                "Peloton's app",
+                "Off, and the bike starts somewhere else. The sensor stream is free.",
+                HealthState.OK
+            )
+        }
+
+        val home = info.homePackage
+        items += HealthItem(
+            "home",
+            "The bike's Home",
+            when {
+                home == HomeApp.PACKAGE -> "${HomeApp.LABEL} answers Home."
+                home == HomeApp.LEGACY_PACKAGE ->
+                    "The old Freewheel Home still answers Home. Install PeloBreak Home from the Apps screen to replace it."
+                info.homeIsPeloton -> "Peloton's app answers Home."
+                home.isBlank() || home == "Unknown" -> "The bike would not say which app answers Home."
+                else -> "$home answers Home."
+            },
+            HealthState.INFO
+        )
+
+        // The launcher from before the rename: only removable once Home has moved, or
+        // the bike would be left starting into an app that is about to be deleted.
+        if (info.has(HomeApp.LEGACY_PACKAGE) && home == HomeApp.PACKAGE) {
+            items += HealthItem(
+                "legacy",
+                "The old home screen",
+                "Freewheel Home is still installed and nothing starts into it. PeloBreak Home answers Home now, so it is safe to remove.",
+                HealthState.FIX
+            )
+        }
+
+        if (!prefs.hasJournal() && info.installed.any { id -> APPS.any { it.packageId == id } }) {
+            items += HealthItem(
+                "journal",
+                "This phone's record",
+                "No record of the setup on this phone — the app id changed in 0.8.10, and a change of id starts a new record. Undo reads the bike's own state, so nothing is lost.",
+                HealthState.INFO
+            )
+        }
+
+        return HealthReport(model = info.model, items = items)
+    }
+
+    /**
+     * Puts right only what the check marked, in an order that cannot leave the bike
+     * worse: Peloton's app comes back on first, then the switches, then the leftover
+     * launcher. Missing apps are the one item that needs the download pipeline, so that
+     * hands over to the install screen rather than growing a second copy of it.
+     */
+    fun repairHealth() {
+        val report = ui.health ?: return
+        val ids = report.toFix.map { it.id }.toSet()
+        if (ids.isEmpty() || ui.healthBusy != null || ui.install.running) return
+
+        ui = ui.copy(healthBusy = "Looking at the bike…", healthMessage = null)
+        viewModelScope.launch {
+            val client = try {
+                ensureClient()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(healthBusy = null, healthMessage = humanError(error))
+                return@launch
+            }
+
+            // A link that drops between two changes must not leave the screen spinning
+            // and the app on a crash: whatever was already done stands, and Fix can be
+            // tapped again once the bike is back.
+            try {
+                repairOnBike(client, report)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(
+                    healthBusy = null,
+                    healthMessage = "${humanError(error)} Anything already changed was kept — check again when the bike is back."
+                )
+            }
+        }
+    }
+
+    /** The changes themselves, in the one order that cannot leave the bike worse. */
+    private suspend fun repairOnBike(client: Kadb, report: HealthReport) {
+        val ids = report.toFix.map { it.id }.toSet()
+        val info = ui.bikeInfo
+        val changed = mutableListOf<String>()
+        val refused = mutableListOf<String>()
+
+        if ("peloton-app-back" in ids) {
+            for (packageId in info?.coreOff.orEmpty()) {
+                ui = ui.copy(healthBusy = "Turning Peloton's app back on…")
+                if (adb.enable(client, packageId.packageId)) {
+                    changed += "Peloton's app is back on"
+                } else {
+                    refused += packageId.label
+                }
+            }
+        }
+
+        val toSwitchOff = buildList {
+            if ("updaters" in ids) addAll(info?.updatersPresent.orEmpty())
+            if ("peloton-app" in ids) addAll(info?.corePresent.orEmpty())
+        }
+        if (toSwitchOff.isNotEmpty()) {
+            val off = mutableListOf<String>()
+            for (item in toSwitchOff) {
+                ui = ui.copy(healthBusy = "Switching off ${item.label}…")
+                if (adb.disable(client, item.packageId)) off += item.packageId else refused += item.label
+            }
+            if (off.isNotEmpty()) {
+                prefs.rememberDisabled(off)
+                changed += "${off.size} ${if (off.size == 1) "service" else "services"} switched off"
+            }
+        }
+
+        if ("restart" in ids) {
+            ui = ui.copy(healthBusy = "Asking the bike to remember the connection…")
+            val result = runCatching { adb.keepPlainPort(client, CLASSIC_PORT) }.getOrNull()
+            if (result?.accepted == true) {
+                changed += "the bike will keep port $CLASSIC_PORT"
+            } else {
+                val said = result?.detail?.takeIf { it.isNotBlank() } ?: "it did not say why"
+                refused += "port $CLASSIC_PORT ($said)"
+            }
+        }
+
+        if ("legacy" in ids) {
+            ui = ui.copy(healthBusy = "Removing the old home screen…")
+            val gone = runCatching { adb.uninstall(client, HomeApp.LEGACY_PACKAGE) }
+            if (gone.isSuccess) changed += "the old Freewheel Home is gone"
+            else refused += "the old home screen"
+            log(
+                if (gone.isSuccess) "Removed the old home screen." else "The old home screen would not go.",
+                null,
+                if (gone.isSuccess) EventLevel.OK else EventLevel.ERROR
+            )
+        }
+
+        val apps = report.items.firstOrNull { it.id == "apps" }?.apps.orEmpty()
+        if ("apps" in ids && apps.isNotEmpty()) {
+            if (ui.catalog.isEmpty()) {
+                refused += "the apps (open the Apps screen once so the newest versions are known)"
+            } else {
+                ui = ui.copy(
+                    healthOpen = false,
+                    healthBusy = null,
+                    healthMessage = null,
+                    selected = apps.toSet()
+                )
+                startInstall()
+                return
+            }
+        }
+
+        ui = ui.copy(
+            healthBusy = null,
+            healthMessage = when {
+                changed.isEmpty() && refused.isEmpty() -> "Nothing needed changing."
+                refused.isEmpty() -> changed.joinToString("; ").replaceFirstChar { it.uppercase() } + "."
+                changed.isEmpty() -> "Could not change: ${refused.joinToString()}."
+                else -> changed.joinToString("; ").replaceFirstChar { it.uppercase() } +
+                    ". Still refused: ${refused.joinToString()}."
+            }
+        )
+        checkHealth()
     }
 
     fun forgetBike() {

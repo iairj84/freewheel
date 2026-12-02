@@ -7,9 +7,12 @@ import app.pelobreak.data.Screen
 @Composable
 fun PeloBreakApp(vm: PeloBreakViewModel = viewModel()) {
     PeloBreakTheme {
-        // The cable step sits outside the five screens: it is a detour, not a stage.
+        // The cable step and the health check sit outside the five screens: they are
+        // detours, not stages.
         if (vm.ui.usb.open) {
             UsbScreen(vm)
+        } else if (vm.ui.healthOpen) {
+            HealthScreen(vm)
         } else {
             when (vm.ui.screen) {
                 Screen.WELCOME -> WelcomeScreen(vm)

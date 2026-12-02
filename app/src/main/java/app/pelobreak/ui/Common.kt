@@ -62,7 +62,7 @@ fun BrandHeader(step: Screen, connected: Boolean, status: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "FREEWHEEL",
+                "PELOBREAK",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,

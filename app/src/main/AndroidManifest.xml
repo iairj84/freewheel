@@ -17,9 +17,16 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <!--
+        allowBackup is off, not just trimmed. This app's files hold the ADB private key
+        the bike trusts, and the journal of what it changed; a cloud backup or a
+        device-to-device transfer would carry that key to another device. Nothing here
+        is worth keeping either — Undo reads the bike's own state, so a new phone can
+        still put a bike back.
+    -->
     <application
         android:name=".PeloBreakApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"

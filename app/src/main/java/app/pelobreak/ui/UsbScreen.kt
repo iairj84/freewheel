@@ -49,7 +49,7 @@ fun UsbScreen(vm: PeloBreakViewModel) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "FREEWHEEL",
+                "PELOBREAK",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,

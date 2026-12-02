@@ -46,7 +46,7 @@ fun WelcomeScreen(vm: PeloBreakViewModel) {
         Spacer(Modifier.height(16.dp))
         Row {
             Text(
-                "FREEWHEEL",
+                "PELOBREAK",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
