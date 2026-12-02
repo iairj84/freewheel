@@ -5,6 +5,15 @@
          the launcher, and drawing the list is the whole job. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
+    <!-- The card asks GitHub what the newest OpenRide build is, and fetches it only when
+         the rider taps Install. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Installing from the bike's own screen, so an update needs no phone. Android still
+         asks the rider to confirm each one; PeloBreak allows this op when it sends this app
+         over adb. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -37,5 +46,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Android's answer to an install: its confirmation screen, then the result. -->
+        <receiver
+            android:name=".InstallResult"
+            android:exported="false" />
     </application>
 </manifest>

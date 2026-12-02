@@ -1629,6 +1629,9 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         // Always sent: the copy on the bike should match the copy in this build.
         adb.install(bike, apk)
         if (!adb.isInstalled(bike, HomeApp.PACKAGE)) return false
+        // The home screen is the one place on the bike that can install an app, so it is
+        // allowed to. Granted here because the bike offers no way to grant it there.
+        runCatching { adb.grantHomeInstalls(bike) }
         ui = ui.copy(
             bikeInfo = ui.bikeInfo?.let { info ->
                 info.copy(installed = info.installed + HomeApp.PACKAGE)

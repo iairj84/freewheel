@@ -13,8 +13,8 @@ android {
         // target matches the phone app rather than whatever the store requires.
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {
@@ -39,4 +39,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // The same catalogue the phone installs from: what an app is called, where its
+    // releases live, and which certificate proves the build came from its author.
+    implementation(project(":catalog"))
 }

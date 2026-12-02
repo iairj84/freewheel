@@ -229,6 +229,15 @@ class AdbRepository {
     }
 
     /**
+     * Lets the bike's home screen install an app itself. Without this Android refuses the
+     * install it is asked for, so an OpenRide update would need the phone again. The bike
+     * has no settings page for this, and the rider should never need one.
+     */
+    suspend fun grantHomeInstalls(kadb: Kadb) = withContext(Dispatchers.IO) {
+        kadb.shell("appops set ${HomeApp.PACKAGE} REQUEST_INSTALL_PACKAGES allow")
+    }
+
+    /**
      * The components the bike lists as answering Home, Peloton's own app aside. A launcher
      * whose activity is disabled (OpenRide ships that way) is not listed by Android, which is
      * why the app's own switch matters.
