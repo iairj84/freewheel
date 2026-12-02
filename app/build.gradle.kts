@@ -4,16 +4,16 @@ plugins {
 }
 
 android {
-    namespace = "app.freewheel"
+    namespace = "app.pelobreak"
     compileSdk = 37
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "app.freewheel"
+        applicationId = "app.pelobreak"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.8.9"
+        versionCode = 42
+        versionName = "0.8.10"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -55,12 +55,12 @@ android {
 }
 
 // The bike's home screen is its own tiny app. It is built and signed first, carried
-// inside this APK, and installed over adb like everything else Freewheel sends.
+// inside this APK, and installed over adb like everything else PeloBreak sends.
 val stageHomeApk = tasks.register<Copy>("stageHomeApk") {
     dependsOn(":home:assembleRelease")
     from(rootProject.layout.projectDirectory.file("home/build/outputs/apk/release/home-release.apk"))
     into(layout.projectDirectory.dir("src/main/assets"))
-    rename { "freewheel-home.apk" }
+    rename { "pelobreak-home.apk" }
 }
 
 // Every variant's asset merge runs after preBuild, so the APK is in place before it.

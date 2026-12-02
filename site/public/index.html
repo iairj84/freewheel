@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Freewheel — Peloton tools from your phone</title>
+<title>PeloBreak — Peloton tools from your phone</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -49,12 +49,12 @@
 </head>
 <body>
 <main>
-  <div class="kicker">Freewheel 0.8.9 · Android</div>
+  <div class="kicker">PeloBreak 0.8.10 · Android</div>
   <h1>Install OpenRide from your phone</h1>
   <p>The OpenPelo workflow, without a Windows or Mac computer: pair with the bike over Wi-Fi, install OpenRide and Grupetto, and keep a way back.</p>
 
-  <a class="btn" href="/Freewheel.apk?v=0.8.9" download="Freewheel.apk" type="application/vnd.android.package-archive">
-    <span class="lbl">Download Freewheel.apk</span>
+  <a class="btn" href="/PeloBreak.apk?v=0.8.10" download="PeloBreak.apk" type="application/vnd.android.package-archive">
+    <span class="lbl">Download PeloBreak.apk</span>
     <span class="meta" id="size">Android 8.0+</span>
   </a>
 
@@ -66,11 +66,11 @@
 
   <p class="note">
     This is a self-signed build, so Android shows an "unknown app" warning — expected.
-    Package <code>app.freewheel</code>. Never factory-reset the bike to make ADB work.
+    Package <code>app.pelobreak</code>. Never factory-reset the bike to make ADB work.
   </p>
 </main>
 <script>
-  fetch('/Freewheel.apk', { method: 'HEAD' })
+  fetch('/PeloBreak.apk', { method: 'HEAD' })
     .then(r => Number(r.headers.get('content-length') || 0))
     .then(n => { if (n > 0) document.getElementById('size').textContent = (n / 1048576).toFixed(1) + ' MB · Android 8.0+'; })
     .catch(() => {});

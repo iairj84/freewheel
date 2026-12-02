@@ -17,6 +17,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Freewheel"
+rootProject.name = "PeloBreak"
 include(":app")
 include(":home")

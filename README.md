@@ -1,8 +1,8 @@
-# Freewheel
+# PeloBreak
 
 Setup for a Peloton bike from an Android phone — no Windows or Mac in the middle.
 
-Freewheel talks to the bike's tablet over ADB on your own Wi-Fi, installs the
+PeloBreak talks to the bike's tablet over ADB on your own Wi-Fi, installs the
 community apps you pick, and keeps a way back. Nothing is rooted, and every
 change it makes can be undone from the last screen.
 
@@ -12,10 +12,10 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 
 - **Opens the door on older bikes.** The original Bike and Bike+ have no
   pairing-code screen. Plug a USB-C to micro-B *data* cable from the phone into
-  the bike and Freewheel switches Wi-Fi debugging on by itself, signing with the
+  the bike and PeloBreak switches Wi-Fi debugging on by itself, signing with the
   same key it later uses over Wi-Fi, so the bike approves this phone once. Wi-Fi
   mode is a setting Android drops when the bike reboots; after the first working
-  Wi-Fi connection Freewheel asks the bike to keep its plain port and the Connect
+  Wi-Fi connection PeloBreak asks the bike to keep its plain port and the Connect
   screen says whether it agreed. If it refused, repeat the cable step after a
   restart. A computer running `adb tcpip 5555` is the fallback, and the app shows
   those commands on the same screen.
@@ -41,7 +41,7 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   single app that fails no longer stops the rest of the batch. Catalog: OpenRide,
   Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store.
 - **Turns Peloton's app off, safely.** The stock member app holds the sensor
-  stream, so OpenRide and Grupetto read zero while it runs. Freewheel refuses to
+  stream, so OpenRide and Grupetto read zero while it runs. PeloBreak refuses to
   disable it until something other than Peloton's app answers Home, and can hand
   Home to its own home screen from inside the app: a clock and one tile per app,
   with its own background, so a bike never starts on an empty page.
@@ -60,14 +60,14 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 
 ## Install
 
-Download `Freewheel.apk` from the [latest release](../../releases/latest) and
+Download `PeloBreak.apk` from the [latest release](../../releases/latest) and
 open it on the phone. Android will ask you to allow installs from that source;
 that warning is expected for a sideloaded build.
 
-After that, updates arrive in the app: on launch Freewheel asks GitHub for the
+After that, updates arrive in the app: on launch PeloBreak asks GitHub for the
 newest release, and if it is newer it offers **Update** — download, then
 **Install** — and Android's installer takes over. The phone needs to allow
-installs from Freewheel once.
+installs from PeloBreak once.
 
 If you installed a preview build from before v0.4.4, uninstall it first — those
 were signed with a different key, and Android will not update across keys.
@@ -81,17 +81,17 @@ Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
 zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
 apksigner sign --ks keystore/freewheel-sideload.jks --ks-key-alias freewheel \
   --ks-pass env:FREEWHEEL_KEYSTORE_PASS --key-pass env:FREEWHEEL_KEYSTORE_PASS \
-  --out dist/Freewheel-<version>.apk aligned.apk
+  --out dist/PeloBreak-<version>.apk aligned.apk
 
 # The repository keeps one copy of the APK: the one the download site serves.
-cp dist/Freewheel-<version>.apk site/public/Freewheel.apk
+cp dist/PeloBreak-<version>.apk site/public/PeloBreak.apk
 ```
 
-`dist/` is build output and is not tracked; `site/public/Freewheel.apk` is the
+`dist/` is build output and is not tracked; `site/public/PeloBreak.apk` is the
 only APK in version control, and the GitHub release uploads that same file.
 
 The signing key is not in the repository on purpose: with it, anyone could sign
-an APK that Android accepts as an update to an installed Freewheel. See
+an APK that Android accepts as an update to an installed PeloBreak. See
 `keystore/README.txt`.
 
 ## How it works
@@ -104,7 +104,7 @@ Restore has a list to reverse.
 Android 11 and later wraps its wireless-debugging port in TLS, and it forgets a
 debugging authorisation after a week without a connection
 (`adb_allowed_connection_time`). A bike that worked last month therefore answers
-with a certificate alert. Freewheel keeps its mDNS listener running while the
+with a certificate alert. PeloBreak keeps its mDNS listener running while the
 Connect screen is open, so a refusal does not dead-end: it starts watching for the
 pairing service at that moment, fills the pairing address in by itself as soon as
 the dialog opens on the bike, and asks only for the six digits. Once paired it
@@ -116,7 +116,7 @@ the only route that never wants a code — Android just shows its "Allow debuggi
 box on the bike — so a bike that still answers on 5555 gets back in with one tap
 even when its encrypted port has forgotten this phone.
 
-Once a session works, Freewheel asks the bike to keep that port: `setprop
+Once a session works, PeloBreak asks the bike to keep that port: `setprop
 persist.adb.tcp.port 5555`, then read back with `getprop`, because a refused
 `setprop` can still exit quietly. The Connect screen reports the read-back —
 accepted, or the bike's own refusal — instead of assuming it worked. A bike that
@@ -134,4 +134,4 @@ restarts when it switches to TCP mode.
 Built on the work of [OpenPelo](https://github.com/doudar/Openpelo),
 [OpenRide](https://github.com/digitalducktape/OpenRide),
 [Grupetto](https://github.com/doudar/grupetto) and the apps it installs. Those
-projects did the reverse engineering; Freewheel is the phone-only delivery route.
+projects did the reverse engineering; PeloBreak is the phone-only delivery route.

@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace = "app.freewheel.home"
+    namespace = "app.pelobreak.home"
     compileSdk = 37
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "app.freewheel.home"
+        applicationId = "app.pelobreak.home"
         // The bike runs this, not the phone: Android 9 to 11. It is never on Play, so the
         // target matches the phone app rather than whatever the store requires.
         minSdk = 26
@@ -19,7 +19,7 @@ android {
 
     signingConfigs {
         // The bike will only install a signed build, and this one has to be signed before
-        // Freewheel carries it, so the same sideload key signs it here.
+        // PeloBreak carries it, so the same sideload key signs it here.
         create("sideload") {
             storeFile = rootProject.file("keystore/freewheel-sideload.jks")
             storePassword = System.getenv("FREEWHEEL_KEYSTORE_PASS")
