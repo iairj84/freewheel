@@ -261,6 +261,10 @@ data class UiState(
     val restoring: Boolean = false,
     val restored: Boolean = false,
     val restoreMessage: String? = null,
+    // Switching off Peloton's plugin cleanup, which is the only thing that makes the stock
+    // streaming apps open on a bike that is not signed in.
+    val streamingBusy: Boolean = false,
+    val streamingMessage: String? = null,
     val launchMessage: String? = null,
     val update: UpdateUi = UpdateUi(),
     val usb: UsbUi = UsbUi(),

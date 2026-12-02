@@ -37,6 +37,7 @@ import app.pelobreak.data.PELOTON_CORE
 import app.pelobreak.data.Prefs
 import app.pelobreak.data.ReplaceOffer
 import app.pelobreak.data.ResolvedApp
+import app.pelobreak.data.STREAMING_PLUGIN
 import app.pelobreak.data.CORE_IDS
 import app.pelobreak.data.HealthItem
 import app.pelobreak.data.HealthReport
@@ -1540,6 +1541,41 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /**
+     * Turns off Peloton's plugin cleanup, the thing that closes Netflix and Prime on a bike
+     * that is not signed in. Journalled like the updaters so Undo puts it back, and offered
+     * rather than done: on a Tread the speed and incline bar go with it.
+     */
+    fun turnOffStreaming() {
+        if (ui.streamingBusy) return
+        ui = ui.copy(streamingBusy = true, streamingMessage = null)
+        viewModelScope.launch {
+            try {
+                val client = ensureClient()
+                val off = adb.disable(client, STREAMING_PLUGIN.packageId)
+                ui = if (off) {
+                    prefs.rememberDisabled(listOf(STREAMING_PLUGIN.packageId))
+                    ui.copy(
+                        streamingBusy = false,
+                        streamingMessage = "Peloton's plugin is off, so Netflix and Prime can " +
+                            "open. Undo everything puts it back.",
+                        bikeInfo = ui.bikeInfo?.copy(
+                            disabled = ui.bikeInfo?.disabled.orEmpty() + STREAMING_PLUGIN.packageId
+                        )
+                    )
+                } else {
+                    ui.copy(
+                        streamingBusy = false,
+                        streamingMessage = "The bike would not switch it off, so nothing changed."
+                    )
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                ui = ui.copy(streamingBusy = false, streamingMessage = humanError(error))
+            }
+        }
+    }
+
     fun restore() {
         viewModelScope.launch {
             ui = ui.copy(restoring = true, restoreMessage = null)
@@ -1554,7 +1590,9 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             // What the bike reports is the only record that survives that, so Undo reads
             // both: whichever of Peloton's services is off gets put back.
             val paused = (prefs.disabled() + ui.bikeDisabled)
-                .filter { packageId -> isPelotonSystem(packageId) }
+                .filter { packageId ->
+                    isPelotonSystem(packageId) || packageId == STREAMING_PLUGIN.packageId
+                }
                 .distinct()
             val failures = mutableListOf<String>()
 

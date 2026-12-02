@@ -149,6 +149,21 @@ val PELOTON_CORE = listOf(
     UpdaterPackage("com.peloton.main", "Peloton app (older build)")
 )
 
+/**
+ * Peloton's plugin cleanup, which closes streaming apps on a bike that is not signed in.
+ * Switching it off is the documented fix and it is never done by default: on a Tread the
+ * speed and incline bar and the Tread Lock indicator go with it.
+ */
+val STREAMING_PLUGIN = UpdaterPackage("com.onepeloton.systempluginui", "Peloton's app plugin")
+
+/** The apps it is known to close, used only to decide whether the offer is worth showing. */
+val STREAMING_APPS = listOf(
+    "com.netflix.mediaclient",
+    "com.amazon.avod.thirdpartyclient",
+    "com.hulu.plus",
+    "com.disney.disneyplus"
+)
+
 val CORE_IDS = setOf("openride", "grupetto")
 
 fun appById(id: String): CatalogApp? = APPS.firstOrNull { it.id == id }

@@ -32,6 +32,8 @@ import app.pelobreak.data.CatalogApp
 import app.pelobreak.data.alreadyHasVersion
 import app.pelobreak.data.HomeApp
 import app.pelobreak.data.ResolvedApp
+import app.pelobreak.data.STREAMING_APPS
+import app.pelobreak.data.STREAMING_PLUGIN
 import app.pelobreak.data.Screen
 import app.pelobreak.data.UiState
 
@@ -247,6 +249,36 @@ fun AppsScreen(vm: PeloBreakViewModel) {
             "PeloBreak downloads each app and puts it on the bike for you, then pauses Peloton's update services so a firmware update cannot undo it.",
             style = MaterialTheme.typography.bodySmall
         )
+
+        // Only worth offering where a streaming app is actually on the bike, and only while
+        // Peloton's plugin is still the thing closing it.
+        val pluginOn = ui.bikeInfo?.isOn(STREAMING_PLUGIN.packageId) == true
+        val streamingHere = STREAMING_APPS.any { id -> ui.bikeInfo?.has(id) == true }
+        if (pluginOn && streamingHere) {
+            Spacer(Modifier.height(16.dp))
+            Panel {
+                SectionLabel("Netflix and Prime", Orange)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Peloton's plugin closes these apps on a bike that is not signed in, and " +
+                        "switching it off is the fix. On a Tread the speed and incline bar and the " +
+                        "Tread Lock indicator go with it, so it is a choice and not part of setup. " +
+                        "Undo everything puts it back.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    text = if (ui.streamingBusy) "Turning it off…" else "Turn off Peloton's plugin",
+                    onClick = vm::turnOffStreaming,
+                    enabled = !ui.streamingBusy && ui.bikeInfo != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (ui.streamingMessage != null) {
+                    Spacer(Modifier.height(10.dp))
+                    MessageBanner(ui.streamingMessage, false)
+                }
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
         Panel {
