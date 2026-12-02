@@ -19,7 +19,10 @@ object ApkIdentity {
     @Suppress("DEPRECATION")
     fun read(context: Context, file: File): Signer? {
         val info = runCatching {
-            context.packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
+            context.packageManager.getPackageArchiveInfo(
+                file.absolutePath,
+                PackageManager.GET_SIGNATURES
+            )
         }.getOrNull() ?: return null
         val certificate = info.signatures?.firstOrNull()?.toByteArray()
         val digest = certificate?.let { bytes ->

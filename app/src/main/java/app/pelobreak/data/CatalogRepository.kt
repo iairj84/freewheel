@@ -16,13 +16,20 @@ class CatalogRepository {
     suspend fun resolve(app: CatalogApp): ResolvedApp = withContext(Dispatchers.IO) {
         resolved[app.id]?.let { return@withContext it }
 
-        if (app.pinnedUrl != null) {
+        // The catalogue now lives in its own module, so a null check on one of its
+        // properties cannot be carried across the module boundary by the compiler.
+        val pinned = app.pinnedUrl
+        if (pinned != null) {
+            // A pinned URL serves one build forever, which is the build PeloBreak shipped
+            // with. Where the store lists newer ones, both the version and the file come
+            // from there, so the phone does not call an old build the newest.
+            val api = app.versionApi
+            val packageId = app.packageId
+            val listed = if (api != null && packageId != null) Fdroid.latest(api, packageId) else null
             return@withContext ResolvedApp(
                 app = app,
-                version = app.versionApi?.let { versionFromApi(it) }
-                    ?: app.pinnedVersion
-                    ?: "latest",
-                downloadUrl = app.pinnedUrl,
+                version = listed?.versionName ?: app.pinnedVersion ?: "latest",
+                downloadUrl = listed?.url ?: pinned,
                 sizeBytes = null
             ).also { resolved[app.id] = it }
         }
@@ -128,32 +135,6 @@ class CatalogRepository {
         onProgress(1f)
         destination
     }
-
-    /**
-     * Some pinned URLs (F-Droid's /F-Droid.apk) always serve the newest build, so a
-     * constant version would drift out of date on the card. Ask the package's own
-     * metadata which build that is; fall back to the constant if it cannot be read.
-     */
-    private fun versionFromApi(url: String): String? = runCatching {
-        val connection = open(url)
-        connection.setRequestProperty("Accept", "application/json")
-        val body = try {
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
-
-        val json = JSONObject(body)
-        val suggested = json.optInt("suggestedVersionCode", -1)
-        val packages = json.optJSONArray("packages") ?: return@runCatching null
-        for (index in 0 until packages.length()) {
-            val entry = packages.getJSONObject(index)
-            if (suggested > 0 && entry.optInt("versionCode", -1) != suggested) continue
-            val name = entry.optString("versionName")
-            if (name.isNotBlank()) return@runCatching name
-        }
-        null
-    }.getOrNull()
 
     private fun open(url: String): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection

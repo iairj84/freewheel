@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 rootProject.name = "PeloBreak"
 include(":app")
 include(":home")
+include(":catalog")

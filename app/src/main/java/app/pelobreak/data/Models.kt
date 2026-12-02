@@ -75,11 +75,6 @@ data class DeviceProbe(
         }
 }
 
-data class UpdaterPackage(
-    val packageId: String,
-    val label: String
-)
-
 data class BikeInfo(
     val model: String,
     val androidVersion: String,
@@ -138,29 +133,6 @@ data class BikeInfo(
             installed.contains(it.packageId) && disabled.contains(it.packageId)
         }
 }
-
-data class CatalogApp(
-    val id: String,
-    val name: String,
-    val role: String,
-    val description: String,
-    val packageId: String?,
-    // SHA-256 of the signing certificate the author published with, so a downloaded
-    // build is checked against the app that was meant, not just against a URL.
-    val certSha256: String? = null,
-    val core: Boolean = false,
-    val hint: String? = null,
-    val minSdk: Int = 26,
-    val repo: String? = null,
-    val assetPattern: String? = null,
-    val pinnedUrl: String? = null,
-    val pinnedVersion: String? = null,
-    // For a pinned URL that always serves the newest build, the version to display
-    // is read from this metadata endpoint instead of pinnedVersion.
-    val versionApi: String? = null,
-    val fallbackUrl: String? = null,
-    val fallbackVersion: String? = null
-)
 
 data class ResolvedApp(
     val app: CatalogApp,
@@ -316,34 +288,4 @@ data class UiState(
     val healthMessage: String? = null
 ) {
     val connected: Boolean get() = bikeInfo != null
-}
-
-/**
- * Whether what the bike holds is the build offered, or a newer one.
- *
- * Tags and version names disagree in their words: OpenRide ships v1.3.0 on GitHub and
- * calls itself 1.3.0-real once installed. Comparing the numbers is what recognises the
- * copy already on the bike, where comparing the strings never did and sent it again
- * every time. A name with no numbers at all falls back to the words.
- */
-fun alreadyHasVersion(installed: String, offered: String): Boolean {
-    val have = versionNumbers(installed)
-    val want = versionNumbers(offered)
-    if (have.isEmpty() || want.isEmpty()) {
-        return installed.trim().removePrefix("v").removePrefix("V") ==
-            offered.trim().removePrefix("v").removePrefix("V")
-    }
-    val width = maxOf(have.size, want.size)
-    for (index in 0 until width) {
-        val mine = have.getOrNull(index) ?: 0
-        val theirs = want.getOrNull(index) ?: 0
-        if (mine != theirs) return mine > theirs
-    }
-    return true
-}
-
-/** "v1.3.0", "1.3.0-real" and " 1.3.0 " all read as 1.3.0. */
-private fun versionNumbers(text: String): List<Int> {
-    val value = Regex("""\d+(?:\.\d+)*""").find(text)?.value ?: return emptyList()
-    return value.split('.').mapNotNull { it.toIntOrNull() }
 }

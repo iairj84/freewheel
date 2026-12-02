@@ -67,6 +67,7 @@ val stageHomeApk = tasks.register<Copy>("stageHomeApk") {
 tasks.named("preBuild") { dependsOn(stageHomeApk) }
 
 dependencies {
+    implementation(project(":catalog"))
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
 

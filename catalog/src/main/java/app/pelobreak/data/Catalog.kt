@@ -1,5 +1,39 @@
 package app.pelobreak.data
 
+/**
+ * The one list of what PeloBreak can put on a bike. It is compiled into both the phone app
+ * and the bike's home screen, so the card on the bike and the installer on the phone cannot
+ * drift apart: an app's name, package, release repository and pinned signing certificate are
+ * written once, here.
+ */
+data class CatalogApp(
+    val id: String,
+    val name: String,
+    val role: String,
+    val description: String,
+    val packageId: String?,
+    // SHA-256 of the signing certificate the author published with, so a downloaded
+    // build is checked against the app that was meant, not just against a URL.
+    val certSha256: String? = null,
+    val core: Boolean = false,
+    val hint: String? = null,
+    val minSdk: Int = 26,
+    val repo: String? = null,
+    val assetPattern: String? = null,
+    val pinnedUrl: String? = null,
+    val pinnedVersion: String? = null,
+    // For a pinned URL that always serves the newest build, the version to display
+    // is read from this metadata endpoint instead of pinnedVersion.
+    val versionApi: String? = null,
+    val fallbackUrl: String? = null,
+    val fallbackVersion: String? = null
+)
+
+data class UpdaterPackage(
+    val packageId: String,
+    val label: String
+)
+
 val APPS = listOf(
     CatalogApp(
         id = "openride",
@@ -39,6 +73,9 @@ val APPS = listOf(
         certSha256 = "5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532",
         pinnedUrl = "https://f-droid.org/repo/com.aurora.store_71.apk",
         pinnedVersion = "4.7.5",
+        // The pinned file is the build PeloBreak shipped with, never a newer one. F-Droid
+        // lists what it publishes now, so the phone and the bike can fetch that instead.
+        versionApi = "https://f-droid.org/api/v1/packages/com.aurora.store",
         hint = "Optional"
     ),
     CatalogApp(
@@ -78,6 +115,7 @@ val APPS = listOf(
         minSdk = 28,
         pinnedUrl = "https://f-droid.org/repo/com.duckduckgo.mobile.android_53030000.apk",
         pinnedVersion = "5.303.0",
+        versionApi = "https://f-droid.org/api/v1/packages/com.duckduckgo.mobile.android",
         hint = "Android 9+"
     ),
     CatalogApp(
@@ -114,3 +152,33 @@ val PELOTON_CORE = listOf(
 val CORE_IDS = setOf("openride", "grupetto")
 
 fun appById(id: String): CatalogApp? = APPS.firstOrNull { it.id == id }
+
+/**
+ * Whether what the bike holds is the build offered, or a newer one.
+ *
+ * Tags and version names disagree in their words: OpenRide ships v1.3.0 on GitHub and
+ * calls itself 1.3.0-real once installed. Comparing the numbers is what recognises the
+ * copy already on the bike, where comparing the strings never did and sent it again
+ * every time. A name with no numbers at all falls back to the words.
+ */
+fun alreadyHasVersion(installed: String, offered: String): Boolean {
+    val have = versionNumbers(installed)
+    val want = versionNumbers(offered)
+    if (have.isEmpty() || want.isEmpty()) {
+        return installed.trim().removePrefix("v").removePrefix("V") ==
+            offered.trim().removePrefix("v").removePrefix("V")
+    }
+    val width = maxOf(have.size, want.size)
+    for (index in 0 until width) {
+        val mine = have.getOrNull(index) ?: 0
+        val theirs = want.getOrNull(index) ?: 0
+        if (mine != theirs) return mine > theirs
+    }
+    return true
+}
+
+/** "v1.3.0", "1.3.0-real" and " 1.3.0 " all read as 1.3.0. */
+private fun versionNumbers(text: String): List<Int> {
+    val value = Regex("""\d+(?:\.\d+)*""").find(text)?.value ?: return emptyList()
+    return value.split('.').mapNotNull { it.toIntOrNull() }
+}
