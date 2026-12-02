@@ -70,6 +70,11 @@ class LauncherActivity : Activity() {
         super.onResume()
         loadApps()
         showTime()
+        // Android can answer an install after this screen is back in front, so the card
+        // listens as well as looking when it resumes.
+        UpdateStatus.onAnswered = { afterInstall() }
+        // A restart inside the twelve-hour window should show what was already found.
+        if (pending.isEmpty()) pending = watch.remembered()
         afterInstall()
         startCheck()
         ticker.removeCallbacks(everyMinute)
@@ -77,6 +82,7 @@ class LauncherActivity : Activity() {
     }
 
     override fun onPause() {
+        UpdateStatus.onAnswered = null
         ticker.removeCallbacks(everyMinute)
         super.onPause()
     }
@@ -383,11 +389,26 @@ class LauncherActivity : Activity() {
             icon.setImageDrawable(
                 info?.let { runCatching { it.loadIcon(packageManager) }.getOrNull() }
             )
-            label.text = info?.let { runCatching { it.loadLabel(packageManager) }.getOrNull() }
-                ?.toString()
-                .orEmpty()
+            label.text = info?.let(::labelFor).orEmpty()
             return tile
         }
+    }
+
+    /**
+     * What to call an app on its tile. When an activity carries no label of its own, Android
+     * falls back to the class name — Grupetto 0.0.64 arrived that way, and a tile reading
+     * "com.spop.poverlay.MainActivity" after an update is not a name a rider recognises — so
+     * a name that looks like a class is replaced by the app's own label.
+     */
+    private fun labelFor(info: ResolveInfo): String {
+        val activity = runCatching { info.loadLabel(packageManager) }.getOrNull()?.toString().orEmpty()
+        if (activity.isNotBlank() && !activity.contains('.')) return activity
+        val application = info.activityInfo?.applicationInfo
+        return application
+            ?.let { runCatching { packageManager.getApplicationLabel(it) }.getOrNull() }
+            ?.toString()
+            ?.takeIf { it.isNotBlank() && !it.contains('.') }
+            ?: activity
     }
 
     private fun dp(value: Int): Int =

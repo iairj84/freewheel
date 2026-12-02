@@ -83,6 +83,7 @@ class UpdateWatch(private val context: Context) {
                 .apply()
 
             val visible = found.filterNot(::isSnoozed)
+            prefs.edit().putStringSet(KEY_FOUND, visible.map(::storedKey).toSet()).apply()
             main.post { onResult(visible, reached) }
         }.start()
     }
@@ -92,6 +93,21 @@ class UpdateWatch(private val context: Context) {
         val have = installedVersions()[update.app.packageId] ?: return false
         return alreadyHasVersion(have, update.version)
     }
+
+    /**
+     * What the last check found. Twelve hours is a long time to a bike that restarts in
+     * the middle of it, and forgetting an offer it had already made would look like the
+     * card had never worked.
+     */
+    fun remembered(): List<AppUpdate> = prefs.getStringSet(KEY_FOUND, emptySet()).orEmpty()
+        .mapNotNull { entry ->
+            val parts = entry.split('|')
+            if (parts.size != 3) return@mapNotNull null
+            val app = TRACKED.firstOrNull { it.packageId == parts[0] } ?: return@mapNotNull null
+            AppUpdate(app, parts[1], parts[2])
+        }
+        .filterNot(::isSnoozed)
+        .filterNot(::isCurrent)
 
     /** "Not now" means not this build: the card stays away until something newer lands. */
     fun snooze(update: AppUpdate) {
@@ -293,6 +309,9 @@ class UpdateWatch(private val context: Context) {
 
     private fun key(update: AppUpdate): String = "${update.app.packageId}@${update.version}"
 
+    private fun storedKey(update: AppUpdate): String =
+        "${update.app.packageId}|${update.version}|${update.url}"
+
     private fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
@@ -304,6 +323,7 @@ class UpdateWatch(private val context: Context) {
         const val RETRY = 10L * 60 * 1000
         const val KEY_CHECKED = "checked"
         const val KEY_SNOOZED = "snoozed"
+        const val KEY_FOUND = "found"
     }
 }
 

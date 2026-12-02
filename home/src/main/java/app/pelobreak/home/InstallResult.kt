@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Android's answer to an install the launcher started. Two things come back: its own
@@ -42,6 +44,11 @@ class InstallResult : BroadcastReceiver() {
                 UpdateStatus.finished = true
             }
         }
+
+        // The installer's screen closes before this lands, so the launcher is usually
+        // already in front of the rider: without this the card would sit on "installing"
+        // until the next time Home is opened.
+        Handler(Looper.getMainLooper()).post { UpdateStatus.onAnswered?.invoke() }
     }
 
     private fun reason(status: Int, detail: String?, name: String): String = when (status) {
@@ -72,4 +79,7 @@ class InstallResult : BroadcastReceiver() {
 object UpdateStatus {
     @Volatile var message: String? = null
     @Volatile var finished: Boolean = false
+
+    /** The card asks to be told the moment there is an answer, not on the next resume. */
+    @Volatile var onAnswered: (() -> Unit)? = null
 }
