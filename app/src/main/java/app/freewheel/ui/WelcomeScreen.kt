@@ -1,12 +1,11 @@
 package app.freewheel.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,19 +73,11 @@ fun WelcomeScreen(vm: FreewheelViewModel) {
             style = MaterialTheme.typography.bodyLarge
         )
 
-        Spacer(Modifier.height(22.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .border(1.dp, Line, RoundedCornerShape(2.dp))
-                .background(Paper2)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            BikeGlyph(Modifier.fillMaxWidth().height(180.dp))
-        }
+        Spacer(Modifier.height(26.dp))
+        BikeGlyph(Modifier.fillMaxWidth().aspectRatio(820f / 450f))
 
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("No account")
             Pill("No root")
             Pill("Undo built in", Moss)

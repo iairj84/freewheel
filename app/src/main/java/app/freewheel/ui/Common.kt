@@ -36,9 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -386,64 +390,94 @@ fun CodeBlock(code: String) {
     )
 }
 
+/**
+ * A bike drawn once in a fixed 820 × 450 design box and then scaled to whatever
+ * space the screen gives it, so the proportions never stretch with the viewport.
+ */
 @Composable
 fun BikeGlyph(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.2.dp.toPx()
-        val line = Stroke(width = stroke, cap = StrokeCap.Round)
-        val rear = Offset(w * 0.24f, h * 0.70f)
-        val front = Offset(w * 0.77f, h * 0.70f)
-        val radius = h * 0.20f
+        val scale = minOf(size.width / 820f, size.height / 450f)
+        val originX = (size.width - 820f * scale) / 2f - 70f * scale
+        val originY = (size.height - 450f * scale) / 2f - 100f * scale
+        fun at(x: Float, y: Float) = Offset(originX + x * scale, originY + y * scale)
+        fun tube(x1: Float, y1: Float, x2: Float, y2: Float, width: Float) {
+            drawLine(Ink, at(x1, y1), at(x2, y2), strokeWidth = width * scale, cap = StrokeCap.Round)
+        }
 
-        drawCircle(Ink, radius = radius, center = rear, style = line)
-        drawCircle(Ink, radius = radius, center = front, style = line)
-        drawCircle(Ink, radius = 4.dp.toPx(), center = rear)
-        drawCircle(Ink, radius = 4.dp.toPx(), center = front)
+        val rearHub = at(250f, 370f)
+        val frontHub = at(715f, 370f)
+        val bar = Stroke(width = 9f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-        val crank = Offset(w * 0.47f, h * 0.70f)
-        val seat = Offset(w * 0.37f, h * 0.34f)
-        val stem = Offset(w * 0.71f, h * 0.38f)
+        for (hub in listOf(rearHub, frontHub)) {
+            drawCircle(Ink, radius = 150f * scale, center = hub, style = Stroke(width = 9f * scale))
+            drawCircle(Ink, radius = 139f * scale, center = hub, style = Stroke(width = 2.5f * scale))
+            repeat(16) { i ->
+                val angle = (Math.PI * 2 * i / 16 + 0.2).toFloat()
+                val cos = cos(angle)
+                val sin = sin(angle)
+                drawLine(
+                    Ink.copy(alpha = 0.32f),
+                    hub + Offset(cos * 14f * scale, sin * 14f * scale),
+                    hub + Offset(cos * 135f * scale, sin * 135f * scale),
+                    strokeWidth = 1.2f * scale,
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(Ink, radius = 9f * scale, center = hub)
+        }
+        drawCircle(Ink, radius = 20f * scale, center = rearHub, style = Stroke(width = 4f * scale))
 
-        drawLine(Ink, rear, crank, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, crank, seat, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, seat, stem, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, crank, stem, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, rear, seat, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, front, stem, strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(Ink, stem, Offset(w * 0.76f, h * 0.30f), strokeWidth = stroke, cap = StrokeCap.Round)
+        // Frame: two triangles, a fork with rake, and the cockpit above the head tube.
+        tube(250f, 370f, 445f, 395f, 7f)   // chainstay
+        tube(250f, 370f, 372f, 156f, 6f)   // seat stay
+        tube(445f, 395f, 372f, 156f, 9f)   // seat tube
+        tube(372f, 156f, 632f, 178f, 9f)   // top tube
+        tube(445f, 395f, 650f, 233f, 9f)   // down tube
+        tube(632f, 178f, 650f, 233f, 12f)  // head tube
+        tube(372f, 156f, 368f, 124f, 7f)   // seat post
+        tube(346f, 123f, 384f, 120f, 10f)  // saddle
+        tube(384f, 120f, 400f, 121f, 6f)   // saddle nose
+        tube(445f, 395f, 464f, 424f, 6f)   // crank arm
+        tube(452f, 424f, 476f, 424f, 6f)   // pedal
+        tube(632f, 178f, 642f, 150f, 9f)   // stem
         drawLine(
-            Ink,
-            Offset(w * 0.73f, h * 0.30f),
-            Offset(w * 0.84f, h * 0.30f),
-            strokeWidth = stroke,
+            Ink.copy(alpha = 0.3f),
+            at(253f, 355f),
+            at(437f, 376f),
+            strokeWidth = 2.5f * scale,
             cap = StrokeCap.Round
         )
-        drawLine(Ink, seat, Offset(w * 0.32f, h * 0.31f), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
 
-        // tablet
-        drawRoundRect(
-            color = Orange,
-            topLeft = Offset(w * 0.79f, h * 0.12f),
-            size = androidx.compose.ui.geometry.Size(w * 0.15f, h * 0.13f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
-            style = Stroke(width = stroke)
-        )
-        drawLine(
-            Ink,
-            Offset(w * 0.76f, h * 0.30f),
-            Offset(w * 0.82f, h * 0.25f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round
-        )
+        val fork = Path().apply {
+            val top = at(650f, 233f)
+            val bend = at(676f, 305f)
+            val hub = at(715f, 370f)
+            moveTo(top.x, top.y)
+            quadraticTo(bend.x, bend.y, hub.x, hub.y)
+        }
+        drawPath(fork, Ink, style = bar)
 
-        // ground
+        drawCircle(Ink, radius = 24f * scale, center = at(445f, 395f), style = Stroke(width = 4f * scale))
+
+        val handlebar = Path().apply {
+            val start = at(642f, 150f)
+            val forward = at(678f, 148f)
+            val bend = at(700f, 148f)
+            val drop = at(700f, 162f)
+            val grip = at(687f, 170f)
+            moveTo(start.x, start.y)
+            lineTo(forward.x, forward.y)
+            quadraticTo(bend.x, bend.y, drop.x, drop.y)
+            lineTo(grip.x, grip.y)
+        }
+        drawPath(handlebar, Ink, style = bar)
+
         drawLine(
-            Muted.copy(alpha = 0.35f),
-            Offset(w * 0.04f, h * 0.92f),
-            Offset(w * 0.96f, h * 0.92f),
-            strokeWidth = 1.dp.toPx()
+            LineDark.copy(alpha = 0.75f),
+            at(90f, 520f),
+            at(900f, 520f),
+            strokeWidth = 1.5f * scale
         )
     }
 }
