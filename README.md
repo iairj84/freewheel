@@ -11,9 +11,10 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 ## What it does
 
 - **Opens the door on older bikes.** The original Bike and Bike+ have no
-  pairing-code screen. Plug a USB-C to micro-B *data* cable from the phone into
-  the bike and PeloBreak switches Wi-Fi debugging on by itself, signing with the
-  same key it later uses over Wi-Fi, so the bike approves this phone once. Wi-Fi
+  pairing-code screen. Plug a USB-C to micro-USB *data* cable from the phone into
+  the bike — the one thing you have to buy, see Requirements — and PeloBreak
+  switches Wi-Fi debugging on by itself, signing with the same key it later uses
+  over Wi-Fi, so the bike approves this phone once. Wi-Fi
   mode is a setting Android drops when the bike reboots; after the first working
   Wi-Fi connection PeloBreak asks the bike to keep its plain port and the Connect
   screen says whether it agreed. If it refused, repeat the cable step after a
@@ -53,9 +54,15 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 ## Requirements
 
 - An Android 8.0+ phone.
-- A bike tablet with developer options reachable. For an older bike, a USB-C to
-  micro-B data cable (a charge-only cable will not work). A computer with platform
-  tools is an acceptable substitute for the cable step.
+- A bike tablet with developer options reachable. A newer bike — the kind that
+  shows a pairing code (Android 11 and later) — needs nothing else, and skips the
+  cable entirely.
+- For an older bike, one with no pairing screen, a USB-C to micro-USB **data**
+  cable. Nearly nobody already owns one, and a charge-only cable will not work:
+  the phone has to be able to act as the USB host. Buy one before you start, not
+  halfway through. The cable this was tested with is
+  [here](https://a.co/d/0bVgPLP3). A computer running platform tools is an
+  acceptable substitute for the cable step.
 - Phone and bike on the same network, bike awake.
 
 ## Install
