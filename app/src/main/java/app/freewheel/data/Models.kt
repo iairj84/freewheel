@@ -109,9 +109,9 @@ data class BikeInfo(
         get() = PELOTON_CORE.any { it.packageId.equals(homePackage, ignoreCase = true) }
 
     /**
-     * Any launcher that is not Peloton's app will do — OpenRide, Lawnchair, Nova, the
-     * stock launcher. Only a bike whose Home *is* Peloton's app has nowhere to boot once
-     * that app is disabled.
+     * Any launcher that is not Peloton's app will do — Freewheel Home, OpenRide, Nova,
+     * the stock launcher. Only a bike whose Home *is* Peloton's app has nowhere to boot
+     * once that app is disabled.
      */
     val hasOtherHome: Boolean
         get() = homePackage.isNotBlank() &&

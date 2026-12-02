@@ -1114,7 +1114,7 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             // Turning off Peloton's app only strands the bike when that app is Home. Any
-            // other launcher — OpenRide, Lawnchair, Nova, the stock one — is enough.
+            // other launcher — Freewheel Home, OpenRide, Nova, the stock one — is enough.
             if (core.isNotEmpty() && ui.bikeInfo?.hasOtherHome != true) {
                 val home = ui.bikeInfo?.homeApp ?: "unknown"
                 ui = ui.copy(

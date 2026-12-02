@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.freewheel.data.EventLevel
+import app.freewheel.data.HomeApp
 import app.freewheel.data.Screen
 import app.freewheel.data.UiState
 import kotlin.math.roundToInt
@@ -188,7 +189,11 @@ fun InstallScreen(vm: FreewheelViewModel) {
                 if (ui.installedApps.contains("OpenRide")) {
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        "Open OpenRide on the bike and switch its Home screen option on (Profile → Device → Home screen). That is the one switch only OpenRide can flip for you.",
+                        if (ui.homeSetTo != null || ui.bikeInfo?.homePackage == HomeApp.PACKAGE) {
+                            "${HomeApp.LABEL} is the bike's home screen now: the time, and a tile for every app on it. Press Home on the bike to see it."
+                        } else {
+                            "The bike keeps the home screen it already had. ${HomeApp.LABEL} — the time and a tile for every app — can be added from the apps screen whenever you want it."
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

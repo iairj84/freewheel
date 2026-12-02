@@ -229,8 +229,7 @@ class LauncherActivity : Activity() {
             "com.duckduckgo.mobile.android",
             "com.maxrave.simpmusic",
             "org.fdroid.fdroid",
-            "com.aurora.store",
-            "app.lawnchair"
+            "com.aurora.store"
         )
     }
 }

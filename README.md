@@ -39,11 +39,12 @@ It is an independent tool. It is not made by or endorsed by Peloton.
   on some bikes that verifier refuses every sideload; a build refused because an
   older copy is signed with another key is offered as remove-and-reinstall, and a
   single app that fails no longer stops the rest of the batch. Catalog: OpenRide,
-  Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store, Lawnchair.
+  Grupetto, SimpMusic, DuckDuckGo, F-Droid, NewPipe, Aurora Store.
 - **Turns Peloton's app off, safely.** The stock member app holds the sensor
   stream, so OpenRide and Grupetto read zero while it runs. Freewheel refuses to
   disable it until something other than Peloton's app answers Home, and can hand
-  Home to another launcher from inside the app.
+  Home to its own home screen from inside the app: a clock and one tile per app,
+  with its own background, so a bike never starts on an empty page.
 - **Pauses updates.** Optionally disables Peloton's updater/OTA packages so a
   firmware push can't undo the setup.
 - **Restores.** Re-enables everything it disabled and uninstalls everything it

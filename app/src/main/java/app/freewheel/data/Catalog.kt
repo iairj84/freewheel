@@ -55,17 +55,6 @@ val APPS = listOf(
         hint = "Optional"
     ),
     CatalogApp(
-        id = "lawnchair",
-        name = "Lawnchair",
-        role = "A familiar home screen",
-        description = "A clean, Pixel-style Android launcher if you would rather not make OpenRide the home screen.",
-        packageId = "app.lawnchair",
-        certSha256 = "747c3645b357258b2e23e851e53c96747fe0add007e5ba2cd97e8c85572e4dc5",
-        pinnedUrl = "https://github.com/LawnchairLauncher/lawnchair/releases/download/v15.0.0-beta2/Lawnchair.15.0.0.Beta.2.apk",
-        pinnedVersion = "15.0 beta 2",
-        hint = "Optional"
-    ),
-    CatalogApp(
         id = "simpmusic",
         name = "SimpMusic",
         role = "Music that keeps playing",

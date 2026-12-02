@@ -112,6 +112,67 @@ fun AppsScreen(vm: FreewheelViewModel) {
             Spacer(Modifier.height(10.dp))
         }
 
+        Spacer(Modifier.height(14.dp))
+        // The bike's own home screen, first because it is the one Freewheel can hand over
+        // without help. The automatic setup only sends it to a bike with nowhere to start,
+        // so a bike that already has a home screen needs this button.
+        val homeInstalled = ui.bikeInfo?.has(HomeApp.PACKAGE) == true
+        val homeIsHome = ui.bikeInfo?.homePackage == HomeApp.PACKAGE
+        // Whether the bike already starts on a launcher of its own. The sentence below says
+        // which of the two setups this bike is on instead of assuming one of them.
+        val bikeHasHome = ui.bikeInfo?.hasOtherHome == true
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("The bike's home screen")
+                Spacer(Modifier.width(8.dp))
+                if (homeIsHome) {
+                    Pill("Home screen", Orange)
+                } else {
+                    Pill("Recommended", Orange)
+                    if (homeInstalled) {
+                        Spacer(Modifier.width(5.dp))
+                        Pill("On bike", Moss)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Freewheel Home is one page for the bike: the time, and a tile for every app " +
+                    "on it. Nothing to swipe for, and its own background, so the bike never " +
+                    "shows an empty black screen. " +
+                    if (bikeHasHome) {
+                        "Your bike already starts on a home screen of its own, so Freewheel " +
+                            "does not change it by itself. The button does both things: it " +
+                            "installs Freewheel Home on the bike, then makes it the screen the " +
+                            "bike starts on. Undo puts the bike's own home screen back."
+                    } else {
+                        "This bike has no other home screen to start on, so the normal setup " +
+                            "installs Freewheel Home by itself. The button does the same now: it " +
+                            "installs Freewheel Home on the bike, then makes it the screen the " +
+                            "bike starts on. Undo puts the bike's own home screen back."
+                    },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton(
+                text = when {
+                    ui.homeBusy -> "Sending…"
+                    homeIsHome -> "It is the bike's home screen"
+                    homeInstalled -> "Make it the bike's Home"
+                    else -> "Install Freewheel Home as Home"
+                },
+                onClick = vm::sendHomeApp,
+                enabled = !ui.homeBusy && !homeIsHome && ui.bikeInfo != null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (ui.homeSendMessage != null) {
+                Spacer(Modifier.height(10.dp))
+                MessageBanner(ui.homeSendMessage, false)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
         ui.catalog.forEach { resolved ->
             val app = resolved.app
             val compatible = fits(app, sdk)
@@ -171,62 +232,6 @@ fun AppsScreen(vm: FreewheelViewModel) {
             "Freewheel downloads each app and puts it on the bike for you, then pauses Peloton's update services so a firmware update cannot undo it.",
             style = MaterialTheme.typography.bodySmall
         )
-
-        Spacer(Modifier.height(16.dp))
-        // The bike's own home screen. The automatic setup only sends it to a bike with
-        // nowhere to start, so a bike that already has a home screen needs this button.
-        val homeInstalled = ui.bikeInfo?.has(HomeApp.PACKAGE) == true
-        val homeIsHome = ui.bikeInfo?.homePackage == HomeApp.PACKAGE
-        // Whether the bike already starts on a launcher of its own. The sentence below says
-        // which of the two setups this bike is on instead of assuming one of them.
-        val bikeHasHome = ui.bikeInfo?.hasOtherHome == true
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("The bike's home screen")
-                if (homeInstalled) {
-                    Spacer(Modifier.width(8.dp))
-                    Pill("On bike", Moss)
-                }
-                if (homeIsHome) {
-                    Spacer(Modifier.width(5.dp))
-                    Pill("Home screen", Orange)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Freewheel Home is one page for the bike: the time, and a tile for every app " +
-                    "on it. Nothing to swipe for, and its own background, so the bike never " +
-                    "shows an empty black screen. " +
-                    if (bikeHasHome) {
-                        "Your bike already starts on a home screen of its own, so Freewheel " +
-                            "does not change it by itself. The button does both things: it " +
-                            "installs Freewheel Home on the bike, then makes it the screen the " +
-                            "bike starts on. Undo puts the bike's own home screen back."
-                    } else {
-                        "This bike has no other home screen to start on, so the normal setup " +
-                            "installs Freewheel Home by itself. The button does the same now: it " +
-                            "installs Freewheel Home on the bike, then makes it the screen the " +
-                            "bike starts on. Undo puts the bike's own home screen back."
-                    },
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(
-                text = when {
-                    ui.homeBusy -> "Sending…"
-                    homeIsHome -> "It is the bike's home screen"
-                    homeInstalled -> "Make it the bike's Home"
-                    else -> "Install Freewheel Home as Home"
-                },
-                onClick = vm::sendHomeApp,
-                enabled = !ui.homeBusy && !homeIsHome && ui.bikeInfo != null,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (ui.homeSendMessage != null) {
-                Spacer(Modifier.height(10.dp))
-                MessageBanner(ui.homeSendMessage, false)
-            }
-        }
 
         Spacer(Modifier.height(16.dp))
         Panel {
