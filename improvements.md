@@ -80,6 +80,14 @@ but only where a streaming app is actually installed and the plugin is still on,
 the same breath that a Tread loses its speed and incline bar and the Tread Lock indicator.
 It is journalled like the updaters, so Undo everything puts it back.
 
+Run end to end on the test bike: the panel appeared because Netflix is installed, the tap put
+`com.onepeloton.systempluginui` in the bike's disabled list, and Netflix then opened and
+stayed in front — where before it died in seconds and the bike bounced back to its home
+screen. Undo everything enabled the plugin again, along with Peloton's app and its four
+update services, and removed the apps PeloBreak had installed. Two things the run found are
+fixed in 0.8.14: the panel used to vanish along with its own confirmation, and the result
+page kept listing apps as installed after Undo had removed them, button and all.
+
 ## Open
 
 ### Be the phone half
@@ -103,9 +111,10 @@ ends at the bike.
 
 ## Known gaps
 
-- The launcher is proven on the bike. The phone app's new text and the streaming toggle have
-  only been compiled: 0.8.13 is built to read them on a phone, and nothing there has been on
-  a screen yet.
+- The bike is proven: the update card installed Grupetto end to end, and the streaming
+  toggle was run panel → tap → Netflix → Undo on it. The phone app's text has been read on a
+  screen, though on the bike rather than on a phone.
+- A Tread's speed and incline bar cannot be checked here — there is no Tread to lose it on.
 - An F-Droid sourced install has been offered and resolved on the bike, but the install that
   was run end to end was GitHub's; the F-Droid pins were checked against the real Aurora and
   DuckDuckGo files with apksigner instead.

@@ -1643,8 +1643,14 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             prefs.clearJournal()
+            // The result page's checklist is read from the bike, so the bike is read again:
+            // an app that was just removed must not still be listed as installed, and the
+            // button that opens OpenRide must not be offered when OpenRide is gone.
+            val live = runCatching { adb.inspect(client, ui.bikeInfo?.serial.orEmpty()) }.getOrNull()
             ui = ui.copy(
-                bikeInfo = ui.bikeInfo?.copy(disabled = ui.bikeInfo?.disabled.orEmpty() - paused.toSet()),
+                bikeInfo = live ?: ui.bikeInfo?.copy(
+                    disabled = ui.bikeInfo?.disabled.orEmpty() - paused.toSet()
+                ),
                 restoring = false,
                 restored = true,
                 bikeDisabled = emptySet(),

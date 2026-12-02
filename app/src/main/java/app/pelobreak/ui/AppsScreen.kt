@@ -250,32 +250,40 @@ fun AppsScreen(vm: PeloBreakViewModel) {
             style = MaterialTheme.typography.bodySmall
         )
 
-        // Only worth offering where a streaming app is actually on the bike, and only while
-        // Peloton's plugin is still the thing closing it.
+        // A streaming app on the bike is what makes this worth offering, and the panel stays
+        // after the tap: it is the only place that says the plugin is now off.
         val pluginOn = ui.bikeInfo?.isOn(STREAMING_PLUGIN.packageId) == true
         val streamingHere = STREAMING_APPS.any { id -> ui.bikeInfo?.has(id) == true }
-        if (pluginOn && streamingHere) {
+        if (streamingHere) {
             Spacer(Modifier.height(16.dp))
             Panel {
                 SectionLabel("Netflix and Prime", Orange)
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "Peloton's plugin closes these apps on a bike that is not signed in, and " +
-                        "switching it off is the fix. On a Tread the speed and incline bar and the " +
-                        "Tread Lock indicator go with it, so it is a choice and not part of setup. " +
-                        "Undo everything puts it back.",
+                    if (pluginOn) {
+                        "Peloton's plugin closes these apps on a bike that is not signed in, " +
+                            "and switching it off is the fix. On a Tread the speed and incline bar " +
+                            "and the Tread Lock indicator go with it, so it is a choice and not " +
+                            "part of setup. Undo everything puts it back."
+                    } else {
+                        "Peloton's plugin is off, so these apps can open. Undo everything puts " +
+                            "it back."
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
-                Spacer(Modifier.height(10.dp))
-                SecondaryButton(
-                    text = if (ui.streamingBusy) "Turning it off…" else "Turn off Peloton's plugin",
-                    onClick = vm::turnOffStreaming,
-                    enabled = !ui.streamingBusy && ui.bikeInfo != null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (ui.streamingMessage != null) {
+                if (pluginOn) {
                     Spacer(Modifier.height(10.dp))
-                    MessageBanner(ui.streamingMessage, false)
+                    SecondaryButton(
+                        text = if (ui.streamingBusy) "Turning it off…" else "Turn off Peloton's plugin",
+                        onClick = vm::turnOffStreaming,
+                        enabled = !ui.streamingBusy && ui.bikeInfo != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    // Only a failure needs saying here; the body already reports success.
+                    if (ui.streamingMessage != null) {
+                        Spacer(Modifier.height(10.dp))
+                        MessageBanner(ui.streamingMessage, false)
+                    }
                 }
             }
         }
