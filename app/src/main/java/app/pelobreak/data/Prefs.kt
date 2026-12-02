@@ -86,6 +86,15 @@ class Prefs(context: Context) {
         prefs.edit().remove("installed").remove("disabled").apply()
     }
 
+    /**
+     * Undo switches Peloton's packages back on but leaves the apps where they are, so the
+     * record of what this phone installed has to outlive it: that list is what Undo offers
+     * to remove later.
+     */
+    fun forgetDisabled() {
+        prefs.edit().remove("disabled").apply()
+    }
+
     fun hasJournal(): Boolean = installed().isNotEmpty() || disabled().isNotEmpty()
 
     /**

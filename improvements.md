@@ -88,6 +88,15 @@ update services, and removed the apps PeloBreak had installed. Two things the ru
 fixed in 0.8.14: the panel used to vanish along with its own confirmation, and the result
 page kept listing apps as installed after Undo had removed them, button and all.
 
+### Undo hands the bike back, and removes only what is ticked
+
+Undo used to switch Peloton's app and its updates back on *and* uninstall every catalogue app
+it found on the bike — including a copy the rider already had, which contradicted its own
+dialog. It now does the first half only: Peloton's packages come back on, the bike's home
+screen goes back if PeloBreak changed it, and every app stays where it is. Anything leaving
+the bike is a checkbox on the result page, none of them ticked, and the confirmation names
+them again before it runs.
+
 ## Open
 
 ### Be the phone half

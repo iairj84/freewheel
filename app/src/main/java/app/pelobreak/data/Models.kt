@@ -265,6 +265,9 @@ data class UiState(
     // streaming apps open on a bike that is not signed in.
     val streamingBusy: Boolean = false,
     val streamingMessage: String? = null,
+    // Apps the rider ticked on the result page to take off the bike with Undo. Undo removes
+    // nothing by itself: it hands the bike back, and this is the exception the rider asked for.
+    val undoRemove: Set<String> = emptySet(),
     val launchMessage: String? = null,
     val update: UpdateUi = UpdateUi(),
     val usb: UsbUi = UsbUi(),

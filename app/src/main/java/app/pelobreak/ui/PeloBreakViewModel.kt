@@ -1576,6 +1576,27 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /**
+     * The apps Undo can take off: the ones the bike has from this catalogue, whether this
+     * phone installed them or an earlier one did. The journal alone is not enough — it dies
+     * with the app's data — and nothing is removed unless the rider ticks it.
+     */
+    fun removableApps(): List<Pair<String, String>> {
+        val onBike = ui.bikeInfo?.installed.orEmpty()
+        val catalogue = APPS.mapNotNull { app -> app.packageId?.let { it to app.name } }
+        return (catalogue + prefs.installed())
+            .filter { (packageId, _) -> packageId in onBike }
+            .distinctBy { it.first }
+            .sortedBy { it.second }
+    }
+
+    fun toggleRemove(packageId: String) {
+        ui = ui.copy(
+            undoRemove = if (packageId in ui.undoRemove) ui.undoRemove - packageId
+            else ui.undoRemove + packageId
+        )
+    }
+
     fun restore() {
         viewModelScope.launch {
             ui = ui.copy(restoring = true, restoreMessage = null)
@@ -1617,19 +1638,16 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
 
-            // Same for the apps: a catalogue app sitting on the bike is PeloBreak's to
-            // remove, whether or not this phone still remembers putting it there.
-            val removals = buildList {
-                prefs.installed().forEach { (packageId, name) -> add(packageId to name) }
-                APPS.forEach { app ->
-                    val packageId = app.packageId ?: return@forEach
-                    if (ui.bikeInfo?.has(packageId) == true && none { it.first == packageId }) {
-                        add(packageId to app.name)
-                    }
-                }
-            }
+            // Undo hands the bike back; it does not clear it. Only the apps the rider
+            // ticked go, and only ones this phone installed, so a copy they already had is
+            // never on the list and never at risk.
+            val removals = prefs.installed()
+                .filter { (packageId, _) -> packageId in ui.undoRemove }
+                .distinctBy { it.first }
+            val removed = mutableListOf<String>()
             for ((packageId, name) in removals) {
                 runCatching { adb.uninstall(client, packageId) }
+                    .onSuccess { removed.add(name) }
                     .onFailure { failures.add(name) }
             }
 
@@ -1642,7 +1660,7 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                 if (verifierRestored) prefs.verifierBefore = null else failures.add("Verify apps over USB")
             }
 
-            prefs.clearJournal()
+            prefs.forgetDisabled()
             // The result page's checklist is read from the bike, so the bike is read again:
             // an app that was just removed must not still be listed as installed, and the
             // button that opens OpenRide must not be offered when OpenRide is gone.
@@ -1659,8 +1677,10 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                 coreDone = false,
                 protectChoice = emptySet(),
                 coreChoice = emptySet(),
+                undoRemove = emptySet(),
                 restoreMessage = if (failures.isEmpty()) {
-                    "Restored. Peloton's app and update services are back on, and PeloBreak's apps are removed." +
+                    "Restored. Peloton's app and update services are back on." +
+                        (if (removed.isNotEmpty()) " Taken off the bike: ${removed.joinToString()}." else "") +
                         (if (homeRestored) " The bike's home screen is back where it was." else "") +
                         (if (verifierRestored) " Its signature-check setting is back the way it was." else "")
                 } else {

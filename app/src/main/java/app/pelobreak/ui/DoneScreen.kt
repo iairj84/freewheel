@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -175,9 +177,38 @@ fun DoneScreen(vm: PeloBreakViewModel) {
         SectionLabel("Undo")
         Spacer(Modifier.height(6.dp))
         Text(
-            "One button puts Peloton's app and its updates back on and removes the apps PeloBreak installed. It works from the bike's own state, so it still undoes a setup made from another phone — or from this one before its data was cleared. The bike's sensor bridge — the package its cadence and resistance come through — is never switched off, by this or anything else here.",
+            "One button puts Peloton's app and its update services back on, and hands the bike's " +
+                "home screen back if PeloBreak changed it. The apps stay where they are, so the " +
+                "bike is still yours to ride. It works from the bike's own state, so it still " +
+                "undoes a setup made from another phone — or from this one before its data was " +
+                "cleared. The bike's sensor bridge — the package its cadence and resistance come " +
+                "through — is never switched off, by this or anything else here.",
             style = MaterialTheme.typography.bodyLarge
         )
+        // Undo removes nothing by itself. This is the only way something leaves the bike,
+        // and it is the rider's tick, one app at a time.
+        val removable = vm.removableApps()
+        if (removable.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Take any of these off with it:",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            removable.forEach { (packageId, name) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = packageId in ui.undoRemove,
+                        onCheckedChange = { vm.toggleRemove(packageId) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Ink,
+                            uncheckedColor = Line,
+                            checkmarkColor = Paper2
+                        )
+                    )
+                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = { confirmUndo = true },
@@ -232,8 +263,17 @@ fun DoneScreen(vm: PeloBreakViewModel) {
             textContentColor = InkSoft,
             title = { Text("Undo everything?", style = MaterialTheme.typography.headlineMedium) },
             text = {
+                val removing = vm.removableApps().filter { it.first in ui.undoRemove }
                 Text(
-                    "Peloton's app and its updates come back on, and the apps PeloBreak installed are removed — with their data on the bike. This is read from the bike, so it also undoes a setup another phone made. Nothing else changes.",
+                    "Peloton's app and its update services come back on, and the bike's home " +
+                        "screen goes back if PeloBreak changed it. " +
+                        (if (removing.isEmpty()) {
+                            "Nothing is removed from the bike."
+                        } else {
+                            "Also taken off, with their data on the bike: " +
+                                removing.joinToString { it.second } + "."
+                        }) +
+                        " This is read from the bike, so it also undoes a setup another phone made.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
