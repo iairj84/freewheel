@@ -21,7 +21,7 @@ data class RemoteRelease(
  * only fetched when the rider actually taps Update.
  */
 class UpdateChecker(
-    private val repo: String = "iairj84/freewheel"
+    private val repo: String = "iairj84/pelobreak"
 ) {
 
     suspend fun latest(): RemoteRelease? = withContext(Dispatchers.IO) {
