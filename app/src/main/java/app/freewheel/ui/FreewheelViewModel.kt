@@ -275,12 +275,18 @@ class FreewheelViewModel(application: Application) : AndroidViewModel(applicatio
 
         val device = usb.findDevice(manager)
         if (device == null) {
+            // “Cannot see the bike” covered two unrelated faults, so the rider could not
+            // tell a dead cable from a switch that is off. What the phone sees on the bus
+            // says which one it is.
+            val attached = usb.describeAttached(manager)
+            val message = if (attached.isBlank()) {
+                "The phone sees nothing at all at the other end of the cable. That is the cable rather than the bike: a charge-only USB-C to micro-B cable carries power and no data, and looks identical to one that works. Try a cable you know transfers files."
+            } else {
+                "The phone sees $attached on the cable, but nothing there offers Android debugging. Switch USB debugging on in the bike's Developer options, wake its screen, then plug the cable back in."
+            }
+            log("Cable: $message", null, EventLevel.ERROR)
             ui = ui.copy(
-                usb = ui.usb.copy(
-                    open = true,
-                    stage = UsbStage.FAILED,
-                    error = "Freewheel cannot see the bike on the cable. Check that USB debugging is on, the bike's screen is awake, and the cable carries data — a charge-only cable looks exactly the same."
-                )
+                usb = ui.usb.copy(open = true, stage = UsbStage.FAILED, error = message)
             )
             return
         }

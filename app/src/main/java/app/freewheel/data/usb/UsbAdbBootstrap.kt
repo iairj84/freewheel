@@ -46,6 +46,35 @@ class UsbAdbBootstrap(private val context: Context) {
     fun hasHostSupport(): Boolean =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
 
+    /**
+     * What Android will admit about the cable, for the two failures that look identical
+     * from the outside: nothing plugged in at all (a charge-only cable), or something
+     * plugged in that is not offering debugging (the switch on the bike).
+     *
+     * Blank means the list is empty — the phone is not even seeing a device.
+     */
+    fun describeAttached(manager: UsbManager): String {
+        val devices = manager.deviceList.values
+        if (devices.isEmpty()) return ""
+        return devices.joinToString("; ") { device ->
+            val interfaces = (0 until device.interfaceCount).joinToString(",") { index ->
+                val candidate = device.getInterface(index)
+                String.format(
+                    "%02x/%02x/%02x",
+                    candidate.interfaceClass,
+                    candidate.interfaceSubclass,
+                    candidate.interfaceProtocol
+                )
+            }
+            String.format(
+                "%04x:%04x [%s]",
+                device.vendorId,
+                device.productId,
+                interfaces.ifBlank { "no interfaces" }
+            )
+        }
+    }
+
     /** The ADB interface is class 0xFF, subclass 0x42, protocol 0x01. */
     fun findDevice(manager: UsbManager): UsbDevice? =
         manager.deviceList.values.firstOrNull { device ->

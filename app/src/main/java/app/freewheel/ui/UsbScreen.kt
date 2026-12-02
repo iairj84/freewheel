@@ -82,6 +82,10 @@ fun UsbScreen(vm: FreewheelViewModel) {
         if (usb.error != null) {
             Spacer(Modifier.height(12.dp))
             MessageBanner(usb.error, true)
+            // A cable failure is the one thing here worth sending back: the report now
+            // carries what the phone saw on the bus.
+            Spacer(Modifier.height(6.dp))
+            ShareLogButton(vm, Modifier.fillMaxWidth())
         }
 
         Spacer(Modifier.height(20.dp))
