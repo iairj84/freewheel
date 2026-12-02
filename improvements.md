@@ -17,17 +17,33 @@ over adb when it sends the launcher, because the bike has no settings page for i
 
 The catalogue moved into a `:catalog` module compiled into both the phone app and the
 launcher, so names, packages, repositories, file patterns and certificate pins are written
-once. Verified on the bike: the installer resolves, the permission is granted, and the
-check's GitHub requests show up in the launcher's network counters.
+once.
 
 ### Updates reach the pinned apps too — Home 1.2
 
 DuckDuckGo and Aurora Store were pinned to the build PeloBreak shipped with, and would never
 have moved off it. F-Droid publishes every version it hosts, with the version code in the
 file name, so both the phone's resolver and the launcher's card now read that metadata and
-fetch the current build (`Fdroid.latest`, shared). Checked against the real files: the newest
-Aurora (4.8.4) and DuckDuckGo (5.304.0) builds carry exactly the certificates the catalogue
-pins.
+fetch the current build (`Fdroid.latest`, shared).
+
+### The card proved itself on a bike — Home 1.3
+
+Grupetto was downgraded to 0.0.63 on the test bike and the launcher's data cleared so the
+twelve-hour gate could not skip the check. The card offered *"3 updates are ready — Grupetto
+0.0.64 · Aurora Store 4.8.4 · DuckDuckGo 5.304.0"*; Android's own installer asked *"Do you
+want to install an update to this existing application?"*; and after INSTALL the bike
+reported `v0.0.64` with its overlay permission intact, Home still PeloBreak's, and nothing
+in the crash buffer. The two F-Droid apps were on the list because they are genuinely behind
+their pins, so both sources were exercised at once.
+
+The test found three things, all fixed in 1.3:
+
+- Android closes its install screen before it delivers the result, so the card sat on
+  "Installing…" until Home was opened again. The installer's answer now refreshes the card.
+- A restart inside the twelve-hour window forgot what the last check had found. The offers
+  are kept with the timestamp, so the card comes back after a reboot without asking again.
+- Grupetto 0.0.64 ships no label on its launcher activity, so its tile became
+  `com.spop.poverlay.MainActivity`. The launcher now falls back to the app's own name.
 
 ### The sensor bridge is named as out of bounds
 
@@ -40,9 +56,9 @@ this one off"), and the Undo description says the sensor bridge is never touched
 
 The one-tap setup already filtered by `minSdk`, so it never force-installed OpenRide on a
 bike that could not run it — the earlier note here was wrong. What it did do was dead-end
-with "Choose at least one compatible app". Now a bike below Android 8 is told on the apps
-screen that every app PeloBreak installs needs Android 8 or newer, and the install path says
-the same thing and that nothing on the bike was changed.
+with "Choose at least one compatible app". Now a bike below the catalogue's floor is told on
+the apps screen that nothing there can run on it, and the install path says the same and that
+nothing on the bike was changed.
 
 ### A Peloton update is announced
 
@@ -52,20 +68,19 @@ because that is when Peloton's app and update services can come back.
 
 ### Grupetto's Bluetooth name, said once
 
-The result page now explains that the bridge advertises as `PLTN-RB1VQ`, not "Grupetto", and
-that the bike cannot pair with the bridge running on itself — pair from the phone, Zwift, a
-Garmin or a Wahoo.
-
-## Open
+The result page explains that the bridge advertises as `PLTN-RB1VQ`, not "Grupetto", and that
+the bike cannot pair with the bridge running on itself — pair from the phone, Zwift, a Garmin
+or a Wahoo.
 
 ### Streaming, offered honestly
 
-`com.onepeloton.systempluginui` is enabled on bikes that are not signed in and is what kills
-Netflix and Prime there; disabling it is the documented fix. PeloBreak already has the
-machinery — disable, journal it, Restore puts it back — so this is a rider-readable toggle
-rather than a new mechanism. The trade-off is real on a Tread (the speed and incline bar and
-the Tread Lock indicator go with it), which is why it should be a choice and not a default,
-and why it has not been built yet.
+`com.onepeloton.systempluginui` is what closes Netflix and Prime on a bike that is not
+signed in, and switching it off is the documented fix. The apps screen now offers to do it,
+but only where a streaming app is actually installed and the plugin is still on, and says in
+the same breath that a Tread loses its speed and incline bar and the Tread Lock indicator.
+It is journalled like the updaters, so Undo everything puts it back.
+
+## Open
 
 ### Be the phone half
 
@@ -88,8 +103,13 @@ ends at the bike.
 
 ## Known gaps
 
-- The update card has never been seen on the bike: every app there is current, so nothing has
-  triggered it, and no download → confirm → install has run end to end.
-- None of the four text additions above has been read on a screen; they compile.
-- Nothing has been released since Home 1.1 shipped to the test bike, so the launcher reaches
-  a bike only when this phone sends it: setup, or the button on the apps screen.
+- The launcher is proven on the bike. The phone app's new text and the streaming toggle have
+  only been compiled: 0.8.13 is built to read them on a phone, and nothing there has been on
+  a screen yet.
+- An F-Droid sourced install has been offered and resolved on the bike, but the install that
+  was run end to end was GitHub's; the F-Droid pins were checked against the real Aurora and
+  DuckDuckGo files with apksigner instead.
+- Nothing is released. 0.8.13 is built and signed in `dist/`, the site still carries 0.8.12,
+  and no tag or GitHub release has been published.
+- The launcher reaches a bike only when this phone sends it: setup, or the button on the apps
+  screen.
