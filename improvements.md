@@ -124,9 +124,10 @@ ends at the bike.
   toggle was run panel → tap → Netflix → Undo on it. The phone app's text has been read on a
   screen, though on the bike rather than on a phone.
 - A Tread's speed and incline bar cannot be checked here — there is no Tread to lose it on.
-- An F-Droid sourced install has been offered and resolved on the bike, but the install that
-  was run end to end was GitHub's; the F-Droid pins were checked against the real Aurora and
-  DuckDuckGo files with apksigner instead.
+- An F-Droid install now runs end to end, including the case that used to fail silently: an
+  app removed on the bike after this phone connected is noticed and installed, rather than
+  read off the stale package list as already there. Ticking an app on the result page removes
+  exactly that app, named in the confirmation.
 - Nothing is released. 0.8.13 is built and signed in `dist/`, the site still carries 0.8.12,
   and no tag or GitHub release has been published.
 - The launcher reaches a bike only when this phone sends it: setup, or the button on the apps

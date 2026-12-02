@@ -1148,9 +1148,12 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                     val packageId = resolved.app.packageId ?: return@filter true
                     val held = onBike[packageId]
                     if (held != null) return@filter !alreadyHasVersion(held, resolved.version)
-                    // No version came back. If the bike lists the package anyway, leave it
-                    // alone rather than send a build the failed read cannot rule out.
-                    !(ui.bikeInfo?.has(packageId) ?: false)
+                    // No version came back. Ask the bike right now: the package list this
+                    // session read at connect time goes stale the moment an app is removed
+                    // another way, and believing it is how an app that is gone gets skipped
+                    // as "already there". Unknown still means send — a needless reinstall is
+                    // the cheaper mistake than a silent no-op.
+                    runCatching { adb.isInstalled(bike, packageId) }.getOrNull() != true
                 }
                 (chosen - send.toSet()).forEach { resolved ->
                     // Say what the bike itself reported. "1.3.0-real" against GitHub's
@@ -1577,9 +1580,11 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * The apps Undo can take off: the ones the bike has from this catalogue, whether this
-     * phone installed them or an earlier one did. The journal alone is not enough — it dies
-     * with the app's data — and nothing is removed unless the rider ticks it.
+     * The apps Undo can take off: everything in the catalogue that is on the bike, not only
+     * what this phone's journal remembers installing. The journal is wiped with the app's
+     * data — an update or a reinstall is enough — and a list that empties itself just when a
+     * rider wants to clean up is worse than no list. The tick is what makes a removal safe:
+     * nothing goes without the rider naming it, and the confirmation repeats the name.
      */
     fun removableApps(): List<Pair<String, String>> {
         val onBike = ui.bikeInfo?.installed.orEmpty()
