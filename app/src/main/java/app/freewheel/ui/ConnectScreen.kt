@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -377,8 +376,8 @@ private fun BikeRow(endpoint: Endpoint, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Line, RoundedCornerShape(2.dp))
-            .background(Paper2)
+            .border(1.dp, Line, CardShape)
+            .background(Paper2, CardShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically

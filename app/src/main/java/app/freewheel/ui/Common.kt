@@ -271,8 +271,8 @@ fun Panel(
     Column(
         modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-            .background(background)
+            .border(1.dp, borderColor, CardShape)
+            .background(background, CardShape)
             .padding(16.dp),
         content = content
     )

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -274,8 +273,8 @@ private fun AppCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (checked && compatible) Ink else Line, RoundedCornerShape(2.dp))
-            .background(if (checked && compatible) Paper2 else Paper)
+            .border(1.dp, if (checked && compatible) Ink else Line, CardShape)
+            .background(if (checked && compatible) Paper2 else Paper, CardShape)
             .clickable(enabled = compatible, onClick = onToggle)
             .padding(14.dp)
     ) {
