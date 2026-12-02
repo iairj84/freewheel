@@ -8,9 +8,9 @@ change it makes can be undone from the last screen.
 
 It is an independent tool. It is not made by or endorsed by Peloton.
 
-![A Peloton bike's app drawer after setup: OpenRide, Grupetto, NewPipe, DuckDuckGo, SimpMusic, F-Droid, Aurora Store, Brave, Camera and the home screen](docs/bike-launcher.jpg)
+![A Peloton bike's app drawer after setup: OpenRide, Grupetto, NewPipe, DuckDuckGo, SimpMusic, F-Droid, Aurora Store, Brave, Camera and the home screen](docs/bike-launcher.png)
 
-The bike's own app drawer once the setup is done — 25 apps on this one. The
+The bike's own app drawer once the setup is done — 25 apps on this one, captured from the bike itself. The
 **Freewheel Home** tile is the launcher from before the rename; installing
 PeloBreak Home hands the bike's Home to the new one, and the old tile sits there
 unused until you uninstall `app.freewheel.home`.
