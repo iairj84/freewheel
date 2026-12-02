@@ -158,7 +158,7 @@ fun AppsScreen(vm: PeloBreakViewModel) {
                 text = when {
                     ui.homeBusy -> "Sending…"
                     homeIsHome -> "It is the bike's home screen"
-                    legacyIsHome -> "Replace the old PeloBreak Home"
+                    legacyIsHome -> "Replace the old home screen"
                     homeInstalled -> "Make it the bike's Home"
                     else -> "Install PeloBreak Home as Home"
                 },

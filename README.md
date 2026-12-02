@@ -10,10 +10,10 @@ It is an independent tool. It is not made by or endorsed by Peloton.
 
 ![A Peloton bike's app drawer after setup: OpenRide, Grupetto, NewPipe, DuckDuckGo, SimpMusic, F-Droid, Aurora Store, Brave, Camera and the home screen](docs/bike-launcher.png)
 
-The bike's own app drawer once the setup is done — 25 apps on this one, captured from the bike itself. The
-**Freewheel Home** tile is the launcher from before the rename; installing
-PeloBreak Home hands the bike's Home to the new one, and the old tile sits there
-unused until you uninstall `app.freewheel.home`.
+The bike's own app drawer once the setup is done — 25 apps on this one, captured from the bike itself. Two
+of those tiles are home screens: the launcher this bike was set up with, and
+PeloBreak Home, which answers Home now. The older one sits there unused until it
+is removed, and **Check my bike** offers to take it away.
 
 ## What it does
 
@@ -99,8 +99,8 @@ Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
 ```sh
 ./gradlew :app:assembleRelease
 zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-apksigner sign --ks keystore/freewheel-sideload.jks --ks-key-alias freewheel \
-  --ks-pass env:FREEWHEEL_KEYSTORE_PASS --key-pass env:FREEWHEEL_KEYSTORE_PASS \
+apksigner sign --ks keystore/pelobreak-sideload.jks --ks-key-alias pelobreak \
+  --ks-pass env:PELOBREAK_KEYSTORE_PASS --key-pass env:PELOBREAK_KEYSTORE_PASS \
   --out dist/PeloBreak-<version>.apk aligned.apk
 
 # The repository keeps one copy of the APK: the one the download site serves.

@@ -20,4 +20,4 @@ keystore/*.jks
 dist/
 
 # The bike's home screen, built and signed into place by the app build.
-app/src/main/assets/freewheel-home.apk
+app/src/main/assets/pelobreak-home.apk

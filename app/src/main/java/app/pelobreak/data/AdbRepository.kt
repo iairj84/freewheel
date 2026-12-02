@@ -20,8 +20,8 @@ class AdbRepository {
             socketTimeout = 30_000
         )
         try {
-            val hello = kadb.shell("echo freewheel-ready")
-            if (hello.exitCode != 0 || !hello.output.contains("freewheel-ready")) {
+            val hello = kadb.shell("echo pelobreak-ready")
+            if (hello.exitCode != 0 || !hello.output.contains("pelobreak-ready")) {
                 throw IOException("The bike answered, but did not accept this phone.")
             }
             kadb

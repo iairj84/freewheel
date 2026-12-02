@@ -835,7 +835,7 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             when {
                 home == HomeApp.PACKAGE -> "${HomeApp.LABEL} answers Home."
                 home == HomeApp.LEGACY_PACKAGE ->
-                    "The old Freewheel Home still answers Home. Install PeloBreak Home from the Apps screen to replace it."
+                    "The old home screen still answers Home. Install PeloBreak Home from the Apps screen to replace it."
                 info.homeIsPeloton -> "Peloton's app answers Home."
                 home.isBlank() || home == "Unknown" -> "The bike would not say which app answers Home."
                 else -> "$home answers Home."
@@ -849,7 +849,7 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             items += HealthItem(
                 "legacy",
                 "The old home screen",
-                "Freewheel Home is still installed and nothing starts into it. PeloBreak Home answers Home now, so it is safe to remove.",
+                "An old home screen is still installed and nothing starts into it. PeloBreak Home answers Home now, so it is safe to remove.",
                 HealthState.FIX
             )
         }
@@ -950,7 +950,7 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         if ("legacy" in ids) {
             ui = ui.copy(healthBusy = "Removing the old home screen…")
             val gone = runCatching { adb.uninstall(client, HomeApp.LEGACY_PACKAGE) }
-            if (gone.isSuccess) changed += "the old Freewheel Home is gone"
+            if (gone.isSuccess) changed += "the old home screen is gone"
             else refused += "the old home screen"
             log(
                 if (gone.isSuccess) "Removed the old home screen." else "The old home screen would not go.",
@@ -1775,8 +1775,8 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun alive(client: Kadb): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val response = client.shell("echo freewheel-alive")
-            response.exitCode == 0 && response.output.contains("freewheel-alive")
+            val response = client.shell("echo pelobreak-alive")
+            response.exitCode == 0 && response.output.contains("pelobreak-alive")
         }.getOrDefault(false)
     }
 

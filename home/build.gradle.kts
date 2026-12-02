@@ -21,10 +21,10 @@ android {
         // The bike will only install a signed build, and this one has to be signed before
         // PeloBreak carries it, so the same sideload key signs it here.
         create("sideload") {
-            storeFile = rootProject.file("keystore/freewheel-sideload.jks")
-            storePassword = System.getenv("FREEWHEEL_KEYSTORE_PASS")
-            keyAlias = "freewheel"
-            keyPassword = System.getenv("FREEWHEEL_KEYSTORE_PASS")
+            storeFile = rootProject.file("keystore/pelobreak-sideload.jks")
+            storePassword = System.getenv("PELOBREAK_KEYSTORE_PASS")
+            keyAlias = "pelobreak"
+            keyPassword = System.getenv("PELOBREAK_KEYSTORE_PASS")
         }
     }
 
