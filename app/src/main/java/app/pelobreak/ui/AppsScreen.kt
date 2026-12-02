@@ -44,6 +44,9 @@ import app.pelobreak.data.UiState
 fun AppsScreen(vm: PeloBreakViewModel) {
     val ui = vm.ui
     val sdk = ui.bikeInfo?.sdk ?: 0
+    // The oldest Android anything in the catalogue asks for: below it, nothing fits.
+    val floor = ui.catalog.minOfOrNull { it.app.minSdk } ?: 26
+    val android = ui.bikeInfo?.androidVersion?.takeIf { it.isNotBlank() } ?: "an older version"
     // A .apk from this phone goes over as it is: no version to compare and no promise
     // the bike can run it. Android's own picker means any file the phone can hand over.
     val pickApk = rememberLauncherForActivityResult(
@@ -102,7 +105,18 @@ fun AppsScreen(vm: PeloBreakViewModel) {
             Spacer(Modifier.height(8.dp))
         }
 
-        if (sdk in 1..28) {
+        if (sdk in 1 until floor) {
+            // Older than everything in the catalogue, so nothing below can be ticked. Said
+            // here rather than at the end of a setup that installs nothing.
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "This bike runs Android $android, and every app PeloBreak installs needs a " +
+                    "newer one — so none of them can go on this bike, and nothing on it has been " +
+                    "changed.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(10.dp))
+        } else if (sdk in 1..28) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "This bike is a little old for OpenRide. Grupetto still works, and the rest are here if you want them.",

@@ -598,6 +598,16 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         }
         kadb = client
 
+        // Read before the new value replaces it: a different build means the bike took a
+        // Peloton update, which is exactly when its app and updaters can come back on.
+        val previous = prefs.savedBike
+        val changedBuild = previous != null &&
+            previous.build.isNotBlank() &&
+            info.build.isNotBlank() &&
+            previous.build != "Unknown build" &&
+            info.build != "Unknown build" &&
+            previous.build != info.build
+
         val saved = SavedBike(host, port, info.model, info.build, System.currentTimeMillis())
         prefs.savedBike = saved
 
@@ -627,7 +637,12 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             bikeDisabled = disabledNow,
             savedBike = saved,
             busy = null,
-            notice = "Connected to ${info.model}.",
+            notice = if (changedBuild) {
+                "Connected to ${info.model}, on a new build (${info.build}). Run Check my bike " +
+                    "before riding: a Peloton update is when its app and update services can come back."
+            } else {
+                "Connected to ${info.model}."
+            },
             selected = compatible,
             protectChoice = info.updatersPresent.map { it.packageId }.toSet(),
             coreChoice = info.corePresent.map { it.packageId }.toSet(),
@@ -825,6 +840,24 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                 "Peloton's app",
                 "Off, and the bike starts somewhere else. The sensor stream is free.",
                 HealthState.OK
+            )
+        }
+
+        // The one Peloton package that has to stay on: the bike's own numbers come through
+        // it. PeloBreak never switches it off, and this line is here for the rider who
+        // decides to tidy up the rest of Peloton by hand.
+        val bridge = "com.onepeloton.affernetservice"
+        if (info.has(bridge)) {
+            val on = info.isOn(bridge)
+            items += HealthItem(
+                "sensor-bridge",
+                "The bike's sensor bridge",
+                if (on) {
+                    "On, and it stays on: cadence, resistance and power come through it. PeloBreak never switches this one off."
+                } else {
+                    "Off. Nothing here turns this off, and without it the bike has no numbers to give OpenRide or Grupetto."
+                },
+                if (on) HealthState.OK else HealthState.INFO
             )
         }
 
@@ -1038,11 +1071,6 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         ui = ui.copy(selected = next)
     }
 
-    fun isCompatible(app: app.pelobreak.data.CatalogApp): Boolean {
-        val sdk = ui.bikeInfo?.sdk ?: return true
-        return sdk >= app.minSdk
-    }
-
     /**
      * The ticks this bike starts with: the recommended apps it can run that are missing
      * or older than the newest release. A copy that is already current stays unticked,
@@ -1078,7 +1106,18 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             resolved.app.id in ui.selected && sdk >= resolved.app.minSdk
         }
         if (chosen.isEmpty()) {
-            ui = ui.copy(error = "Choose at least one compatible app.")
+            // "Choose one" is wrong advice for a bike older than everything in the
+            // catalogue: there is nothing to choose, and saying so is the honest answer.
+            val floor = ui.catalog.minOfOrNull { it.app.minSdk } ?: 26
+            val android = ui.bikeInfo?.androidVersion?.takeIf { it.isNotBlank() } ?: "an older version"
+            ui = ui.copy(
+                error = if (sdk in 1 until floor) {
+                    "This bike runs Android $android, and every app PeloBreak installs needs a " +
+                        "newer one. Nothing has been sent, and nothing on the bike has changed."
+                } else {
+                    "Choose at least one compatible app."
+                }
+            )
             return
         }
 

@@ -122,6 +122,18 @@ fun DoneScreen(vm: PeloBreakViewModel) {
             )
         }
 
+        // Both surprises the Bluetooth bridge causes, said once, at the point a rider
+        // would otherwise go looking for an app called Grupetto in a pairing list.
+        if (info?.has("com.spop.poverlay") == true) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Grupetto's Bluetooth name is the bike's own — PLTN-RB1VQ — not “Grupetto”, " +
+                    "and the bike cannot pair with the bridge running on itself. Pair from your " +
+                    "phone, Zwift, a Garmin or a Wahoo instead.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
         if (ui.launchMessage != null) {
             Spacer(Modifier.height(10.dp))
             MessageBanner(ui.launchMessage, false)
@@ -163,7 +175,7 @@ fun DoneScreen(vm: PeloBreakViewModel) {
         SectionLabel("Undo")
         Spacer(Modifier.height(6.dp))
         Text(
-            "One button puts Peloton's app and its updates back on and removes the apps PeloBreak installed. It works from the bike's own state, so it still undoes a setup made from another phone — or from this one before its data was cleared. Nothing else on the bike is touched.",
+            "One button puts Peloton's app and its updates back on and removes the apps PeloBreak installed. It works from the bike's own state, so it still undoes a setup made from another phone — or from this one before its data was cleared. The bike's sensor bridge — the package its cadence and resistance come through — is never switched off, by this or anything else here.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(Modifier.height(12.dp))
