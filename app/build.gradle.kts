@@ -12,8 +12,8 @@ android {
         applicationId = "app.pelobreak"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "0.8.11"
+        versionCode = 44
+        versionName = "0.8.12"
 
         vectorDrawables {
             useSupportLibrary = true
