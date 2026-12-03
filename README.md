@@ -125,7 +125,14 @@ keeps its setup, and **Check my bike** finds what is still in place.
 
 ## Build
 
-Requires JDK 21, Android SDK platform 37.2 and build-tools 37.0.0.
+Requires JDK 21, Android SDK platform 37.2, build-tools 37.0.0, and
+`PELOBREAK_KEYSTORE_PASS` in the environment.
+
+```sh
+PELOBREAK_KEYSTORE_PASS=… ./scripts/release.sh
+```
+
+By hand, that is:
 
 ```sh
 ./gradlew :app:assembleRelease
