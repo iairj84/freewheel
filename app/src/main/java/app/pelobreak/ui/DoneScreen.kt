@@ -181,7 +181,8 @@ fun DoneScreen(vm: PeloBreakViewModel) {
                 "home screen back if PeloBreak changed it. The apps stay where they are, so the " +
                 "bike is still yours to ride. It works from the bike's own state, so it still " +
                 "undoes a setup made from another phone — or from this one before its data was " +
-                "cleared. The bike's sensor bridge — the package its cadence and resistance come " +
+                "cleared. It also switches the plain debugging port off again, so the bike stops " +
+                "answering on 5555. The bike's sensor bridge — the package its cadence and resistance come " +
                 "through — is never switched off, by this or anything else here.",
             style = MaterialTheme.typography.bodyLarge
         )
@@ -265,8 +266,9 @@ fun DoneScreen(vm: PeloBreakViewModel) {
             text = {
                 val removing = vm.removableApps().filter { it.first in ui.undoRemove }
                 Text(
-                    "Peloton's app and its update services come back on, and the bike's home " +
-                        "screen goes back if PeloBreak changed it. " +
+                    "Peloton's app and its update services come back on, the bike's home " +
+                        "screen goes back if PeloBreak changed it, and the plain debugging port " +
+                        "goes off. " +
                         (if (removing.isEmpty()) {
                             "Nothing is removed from the bike."
                         } else {

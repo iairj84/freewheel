@@ -144,6 +144,33 @@ class AdbRepository {
     }
 
     /**
+     * Takes the plain port back off the bike: the property that makes it listen after
+     * every boot is cleared, and the running adbd is told to stop listening too. A bike
+     * left answering on 5555 after PeloBreak is gone is the worst outcome here, so the
+     * property is read back rather than assumed.
+     *
+     * Clearing `service.adb.tcp.port` restarts adbd, which drops this connection. It is
+     * the last thing sent, and the answer comes from the property that survives, so a
+     * dropped link is not read as a refusal.
+     */
+    suspend fun clearPlainPort(kadb: Kadb): PlainPortResult = withContext(Dispatchers.IO) {
+        val write = runCatching { kadb.shell("setprop persist.adb.tcp.port \"\"") }
+        val saved = runCatching { kadb.shell("getprop persist.adb.tcp.port").output.trim() }
+            .getOrDefault("")
+
+        if (saved.isNotBlank()) {
+            return@withContext PlainPortResult(
+                false,
+                write.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: "it still reads $saved"
+            )
+        }
+
+        runCatching { kadb.shell("setprop service.adb.tcp.port \"\"") }
+        PlainPortResult(true, "it keeps no plain port, and the running one was told to stop")
+    }
+
+    /**
      * Turns “Verify apps over USB” off before a batch, the way OpenPelo's setup does.
      * On some bikes that verifier refuses every sideload ("keys mismatch, install
      * denied"), and the toggle can be locked, so the read-back is the real answer.

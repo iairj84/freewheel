@@ -15,6 +15,9 @@ local.properties
 # Signing key stays on disk only: a public repo must not carry it.
 keystore/*.jks
 *.keystore
+*.p12
+*.pfx
+keystore.properties
 
 # Build output and signed APKs other than the one copy the site serves.
 dist/

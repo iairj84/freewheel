@@ -6,6 +6,15 @@ so nothing here is already done. Order is the order worth taking them in, not a 
 
 ## Done
 
+### Undo takes the plain port back
+
+The one lasting change a setup made was the one Undo left alone: `persist.adb.tcp.port`
+survived a full restore, so a bike kept answering on 5555 after PeloBreak was gone.
+Undo now clears it — last, because clearing the running `service.adb.tcp.port` restarts
+adbd and drops the connection — and reads the property back before that, so a dropped
+link cannot pass for a refusal. The Connect screen's “after a restart” panel has its own
+button for a rider who wants the port off and everything else left alone.
+
 ### The bike updates its own apps — PeloBreak Home 1.1
 
 The launcher checks on boot and at most every twelve hours, asks each app's maker for its

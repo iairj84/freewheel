@@ -53,16 +53,20 @@ is removed, and **Check my bike** offers to take it away.
   disable it until something other than Peloton's app answers Home, and can hand
   Home to its own home screen from inside the app: a clock and one tile per app,
   with its own background, so a bike never starts on an empty page.
-- **Pauses updates.** Optionally disables Peloton's updater/OTA packages so a
-  firmware push can't undo the setup.
+- **Pauses updates.** The one tap disables Peloton's updater/OTA packages so a
+  firmware push can't undo the setup, and the last screen lists them so any of them
+  can be left alone. They stay paused until you undo it: while they are off, the bike
+  gets no security or feature updates from Peloton.
 - **Checks itself.** **Check my bike**, on the Connect screen, reads the bike and
   says what a finished setup still has in place: whether the connection survives a
   restart, OpenRide and Grupetto and their versions, the paused update services,
   Peloton's app, and which launcher answers Home. **Fix what's broken** changes
   only the lines it marked — the check itself only reads, and a bike that is fine
   is left alone.
-- **Restores.** Re-enables everything it disabled and uninstalls everything it
-  installed, from a journal kept on the phone.
+- **Restores.** Re-enables everything it disabled, takes back the plain debugging
+  port, and puts the bike's home screen back — reading the bike's own state, so it
+  also undoes a setup made from another phone or from this one before its data was
+  cleared. Apps stay where they are unless you tick them to be removed.
 
 ## Requirements
 
@@ -73,10 +77,32 @@ is removed, and **Check my bike** offers to take it away.
 - For an older bike, one with no pairing screen, a USB-C to micro-USB **data**
   cable. Nearly nobody already owns one, and a charge-only cable will not work:
   the phone has to be able to act as the USB host. Buy one before you start, not
-  halfway through. The cable this was tested with is
-  [here](https://a.co/d/0bVgPLP3). A computer running platform tools is an
-  acceptable substitute for the cable step.
+  halfway through. The cable this was tested with — USB-C to micro-B,
+  data-capable — is [here](https://a.co/d/0bVgPLP3); that is a shortened product
+  link, and any other data cable with those ends does the same job. A computer
+  running platform tools is an acceptable substitute for the cable step.
 - Phone and bike on the same network, bike awake.
+
+## What it changes on the bike
+
+PeloBreak is unofficial, and it changes a bike you own. This is the whole list:
+
+- The apps you pick are installed. Each download is checked against the package
+  name and signing certificate pinned for it before it leaves the phone.
+- Peloton's update services are paused, and Peloton's app is switched off when the
+  bike already starts into another launcher. It is left on otherwise.
+- The bike is asked to keep its plain debugging port (`persist.adb.tcp.port 5555`).
+  That one is lasting: after it, anything on the same network can reach the port
+  and ask the bike for debugging, on shared Wi-Fi as well as at home. **Undo
+  everything** clears it, and the Connect screen has a button that does only that.
+- While an install runs, the bike's “Verify apps over USB” check is off; it is put
+  back when the batch finishes. On some bikes that verifier is the only thing
+  refusing every sideload, which is why it is turned off at all.
+- PeloBreak Home is installed, and the bike's Home is handed to it, only when the
+  bike has nowhere else to start.
+
+A future Peloton update can put any of it back the way it was; **Check my bike**
+says what is still in place.
 
 ## Install
 
@@ -91,6 +117,11 @@ installs from PeloBreak once.
 
 If you installed a preview build from before v0.4.4, uninstall it first — those
 were signed with a different key, and Android will not update across keys.
+
+An install from before the rename (Freewheel, up to v0.8.9) does not update to
+PeloBreak either: the app id changed with the name in v0.8.10, and Android reads a
+new id as a new app. Set PeloBreak up first, then uninstall Freewheel — the bike
+keeps its setup, and **Check my bike** finds what is still in place.
 
 ## Build
 
@@ -141,6 +172,9 @@ persist.adb.tcp.port 5555`, then read back with `getprop`, because a refused
 `setprop` can still exit quietly. The Connect screen reports the read-back —
 accepted, or the bike's own refusal — instead of assuming it worked. A bike that
 takes it answers on 5555 after every reboot, so the code and the cable stay away.
+**Undo everything** clears the property again — last, because clearing the running
+`service.adb.tcp.port` restarts adbd and drops the connection — and reads it back
+first, so the result page says what the bike actually kept.
 
 For the cable step, kadb's USB transport is internal, so `data/usb/` carries a
 small standalone client: the 24-byte ADB header, CNXN, AUTH (RSA PKCS#1 v1.5 over

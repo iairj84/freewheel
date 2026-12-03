@@ -193,6 +193,16 @@ private fun AfterRestart(ui: UiState, vm: PeloBreakViewModel) {
             },
             style = MaterialTheme.typography.bodyMedium
         )
+        // The port is a lasting change, so the rider who would rather not have it has a
+        // button for exactly that instead of undoing the setup to get rid of it.
+        if (accepted) {
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = "Turn network debugging off",
+                onClick = vm::turnOffPlainPort,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

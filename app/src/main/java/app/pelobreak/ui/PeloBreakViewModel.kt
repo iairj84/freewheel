@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -187,6 +188,13 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                         file.delete()
                         throw IOException("That download is not a PeloBreak build, so it was thrown away.")
                     }
+                    !signedLikeThisApp(file) -> {
+                        file.delete()
+                        throw IOException(
+                            "That download is not signed like this copy, so it was thrown away. " +
+                                "A build signed by another key cannot install over this one."
+                        )
+                    }
                     archive.longVersionCode <= BuildConfig.VERSION_CODE -> {
                         file.delete()
                         ui = ui.copy(
@@ -231,6 +239,24 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
     private fun archiveInfo(file: File): PackageInfo? = runCatching {
         getApplication<Application>().packageManager.getPackageArchiveInfo(file.absolutePath, 0)
     }.getOrNull()
+
+    /**
+     * A build signed by another key could never install over this one, so it is never
+     * offered. The file's own certificate says that; matching the name and tag alone would
+     * have let a swapped download reach Android's installer.
+     */
+    @Suppress("DEPRECATION")
+    private fun signedLikeThisApp(file: File): Boolean {
+        val application = getApplication<Application>()
+        val mine = runCatching {
+            application.packageManager.getPackageInfo(
+                application.packageName,
+                PackageManager.GET_SIGNATURES
+            ).signatures?.firstOrNull()?.toByteArray()
+        }.getOrNull() ?: return true
+        val theirs = archiveInfo(file)?.signatures?.firstOrNull()?.toByteArray()
+        return theirs != null && theirs.contentEquals(mine)
+    }
 
     // --- The one-time cable step ------------------------------------------------
 
@@ -1022,6 +1048,24 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
         checkHealth()
     }
 
+    /**
+     * Takes the plain port back on its own, for a rider who wants the bike to stop
+     * answering on 5555 while the apps and Home stay where they are.
+     */
+    fun turnOffPlainPort() {
+        if (ui.plainPortChecking) return
+        ui = ui.copy(plainPortChecking = true)
+        viewModelScope.launch {
+            val result = try {
+                adb.clearPlainPort(ensureClient())
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                PlainPortResult(false, humanError(error))
+            }
+            ui = ui.copy(plainPortChecking = false, plainPort = result)
+        }
+    }
+
     fun forgetBike() {
         prefs.savedBike = null
         ui = ui.copy(savedBike = null, bikeInfo = null, plainPort = null)
@@ -1675,6 +1719,13 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
             // an app that was just removed must not still be listed as installed, and the
             // button that opens OpenRide must not be offered when OpenRide is gone.
             val live = runCatching { adb.inspect(client, ui.bikeInfo?.serial.orEmpty()) }.getOrNull()
+
+            // The plain port is the last change put back: telling adbd to stop drops this
+            // session, so nothing is asked of the bike after it. A bike that keeps
+            // listening on 5555 after PeloBreak is gone is the worst outcome here.
+            val portCleared = runCatching { adb.clearPlainPort(client) }
+                .getOrNull()?.accepted == true
+            if (!portCleared) failures.add("the plain debugging port")
             ui = ui.copy(
                 bikeInfo = live ?: ui.bikeInfo?.copy(
                     disabled = ui.bikeInfo?.disabled.orEmpty() - paused.toSet()
@@ -1692,7 +1743,8 @@ class PeloBreakViewModel(application: Application) : AndroidViewModel(applicatio
                     "Restored. Peloton's app and update services are back on." +
                         (if (removed.isNotEmpty()) " Taken off the bike: ${removed.joinToString()}." else "") +
                         (if (homeRestored) " The bike's home screen is back where it was." else "") +
-                        (if (verifierRestored) " Its signature-check setting is back the way it was." else "")
+                        (if (verifierRestored) " Its signature-check setting is back the way it was." else "") +
+                        (if (portCleared) " Its plain debugging port is off again." else "")
                 } else {
                     "Partly restored. Could not change: ${failures.joinToString()}"
                 }
