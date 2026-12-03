@@ -137,7 +137,8 @@ ends at the bike.
   app removed on the bike after this phone connected is noticed and installed, rather than
   read off the stale package list as already there. Ticking an app on the result page removes
   exactly that app, named in the confirmation.
-- Nothing is released. 0.8.13 is built and signed in `dist/`, the site still carries 0.8.12,
-  and no tag or GitHub release has been published.
+- Nothing new is proven on a bike. The port clearing and the signer check compile, and
+  everything else here has been run end to end before, but 0.8.18 itself has not been
+  through a setup. It is built, signed, tagged and released, and the site carries it.
 - The launcher reaches a bike only when this phone sends it: setup, or the button on the apps
   screen.
